@@ -354,14 +354,139 @@ function moneyLine(l){
   return null;
 }
 const isTotalLine=l=>/^(grand\s*)?total\b/i.test(l)||/^\d[\d,]*\s*(?:tk\.?|taka|৳|bdt)?\s*total\b/i.test(l);
-const LAB="customer\\s*name|customer|name|নাম|phone\\s*number|phone\\s*no\\.?|phone|phn|ph|mobile\\s*number|mobile\\s*no\\.?|mobile|mob|cell|contact\\s*number|contact\\s*no\\.?|contact|number|nmbr|num|ফোন|মোবাইল|যোগাযোগ|address|addr|add|ঠিকানা|গ্রাম|village|thana|থানা|upazila|upazilla|উপজেলা|district|জেলা|area";
-const MID="phone\\s*number|phone|mobile|address|ঠিকানা|ফোন|মোবাইল|গ্রাম|থানা|জেলা|উপজেলা|thana|district|upazila|upazilla";
+const CUST_HEAD_RE=/^(?:delivery\s*detail\w*|customer\s*detail\w*|customer\s*info(?:rmation)?|buyer\s*detail\w*|address)\s*:?\s*$/i;
+const P2_LAB="(?:alt(?:\\.|ernat(?:e|ive))?\\s*(?:phone|mobile|mob|contact|number|nmbr|no\\.?|num)?|(?:2nd|second|secondary|backup|extra|other|another)\\s*(?:phone|mobile|mob|contact|number|nmbr|no\\.?|num)?|(?:phone|mobile|mob|contact|number)\\s*2|বিকল্প\\s*(?:ফোন|মোবাইল|নাম্বার|নম্বর)?)";
+const LAB=P2_LAB+"|customer\\s*name|receiver\\s*name|recipient\\s*name|customer|name|নাম|phone\\s*number|phone\\s*no\\.?|phone|phn|ph|mobile\\s*number|mobile\\s*no\\.?|mobile|mob|cell|contact\\s*number|contact\\s*no\\.?|contact|number|nmbr|num|ফোন|মোবাইল|যোগাযোগ|delivery\\s*address|full\\s*address|address|addr|add|ঠিকানা|গ্রাম|village|thana|থানা|upazila|upazilla|উপজেলা|district|জেলা|area";
+const MID=P2_LAB+"|customer\\s*name|receiver\\s*name|recipient\\s*name|name|নাম|phone\\s*number|phone|mobile|alt|address|ঠিকানা|ফোন|মোবাইল|গ্রাম|থানা|জেলা|উপজেলা|thana|district|upazila|upazilla";
 const startRe=new RegExp("^(?:"+LAB+")\\s*(?:[:：]|[-–]\\s)","i");
-const midRe=()=>new RegExp("(?<=\\s)(?:"+MID+")\\s*[:：]","gi");
+const midRe=()=>new RegExp("(?<=[\\s(,;])(?:"+MID+")\\s*[:：]","gi");
 const loneRe=new RegExp("^(?:"+LAB+")\\s*[:：\\-–]?$","i");
-const kindOf=s=>{s=s.toLowerCase();return /^(customer|name|নাম)/.test(s)?"n":/^(ph|mob|cell|contact|number|nmbr|num|ফোন|মোবাইল|যোগাযোগ)/.test(s)?"p":"a"};
+const p2LabRe=/^(?:alt(?:\.|ernat(?:e|ive))?(?:\s|$)|(?:2nd|second|secondary|backup|extra|other|another)(?:\s|$)|(?:phone|mobile|mob|contact|number)\s*2\b|বিকল্প)/i;
+const kindOf=s=>{s=String(s||"").trim().toLowerCase();return p2LabRe.test(s)?"p2":/^(customer|name|receiver|recipient|নাম)/.test(s)?"n":/^(ph|mob|cell|contact|number|nmbr|num|ফোন|মোবাইল|যোগাযোগ)/.test(s)?"p":"a"};
 const rankOf=s=>{s=s.toLowerCase();return /^(thana|থানা|upazil|উপজেলা)/.test(s)?1:/^(district|জেলা)/.test(s)?2:0};
 const tidy=s=>s.replace(/[;,\s]+$/,"").replace(/(\d)\.$/,"$1").trim();
+const tidyRest=s=>String(s||"").replace(/^[\s,;|/\-–()]+|[\s,;|/\-–()]+$/g,"").replace(/\s*[,;|/]\s*(?:[,;|/]\s*)+/g,", ").replace(/\s{2,}/g," ").trim();
+const looksLikeAddrPrefix=s=>/^(?:house|holding|flat|floor|apt|plot|road|rd|lane|goli|street|st|sector|sec|block|village|vill|gram|para|bazar|post|po|ps|thana|upazila|upazilla|dist|district|dhaka|chattogram|chittagong|sylhet|rajshahi|khulna|barishal|rangpur|mymensingh)\b/i.test(String(s||"").trim());
+const PH_SEQ_RE=/(?:\+?88[\s-]*)?01[3-9](?:[\s-]*\d){8}/g;
+const normPh=m=>en(m).replace(/[^\d]/g,"").replace(/^88/,"");
+
+function extractPhones(text){
+  const src=en(String(text||""));
+  const hits=[];
+  let m;
+  PH_SEQ_RE.lastIndex=0;
+  while((m=PH_SEQ_RE.exec(src))!==null){
+    hits.push({num:normPh(m[0]),index:m.index,end:m.index+m[0].length});
+  }
+  return hits;
+}
+
+function stripPhoneHits(text,hits){
+  if(!hits||!hits.length)return String(text||"");
+  let out="",pos=0;
+  for(const h of hits){
+    out+=String(text).slice(pos,h.index);
+    pos=h.end;
+  }
+  out+=String(text).slice(pos);
+  return tidyRest(out);
+}
+
+function parseCustomerLines(cus){
+  let name="",phone="",phone2="";
+  const addr=[],segs=[],notes=[];
+  const cleanLines=(Array.isArray(cus)?cus:[]).map(l=>String(l||"").trim()).filter(l=>l&&!CUST_HEAD_RE.test(l));
+  cleanLines.forEach(l0=>{
+    if(loneRe.test(l0))return;
+    let nm;
+    if(!name&&!startRe.test(l0)&&(nm=l0.match(/^(?:customer\s*name|receiver\s*name|recipient\s*name|name|নাম)\s+(.+)$/i))){name=nm[1].trim();return}
+    let rest=l0,k="",rank=0;
+    const m=l0.match(startRe);
+    if(m){k=kindOf(m[0]);rank=rankOf(m[0]);rest=l0.slice(m[0].length)}
+    const ms=[...rest.matchAll(midRe())];
+    if(!ms.length){segs.push({k,v:rest.trim(),rank});return}
+    const first=rest.slice(0,ms[0].index).trim();
+    if(first||m)segs.push({k,v:first,rank});
+    ms.forEach((x,j)=>{const end=j+1<ms.length?ms[j+1].index:rest.length;segs.push({k:kindOf(x[0]),v:rest.slice(x.index+x[0].length,end).trim(),rank:rankOf(x[0])})});
+  });
+  const pushPhone=(numStr,preferAlt,fromAddrText)=>{
+    if(!numStr)return;
+    if(preferAlt){
+      if(!phone2&&numStr!==phone){phone2=numStr;return}
+      if(!phone){phone=numStr;return}
+      return;
+    }
+    if(!phone){
+      phone=numStr;
+      if(fromAddrText)notes.push("Phone number was found inside the address text.");
+      return;
+    }
+    if(numStr!==phone&&!phone2){
+      phone2=numStr;
+      notes.push("A second phone number was found: "+numStr+". It was put in the second phone field.");
+    }
+  };
+  segs.forEach(({k,v:l,rank})=>{
+    if(!l)return;
+    const hits=extractPhones(l);
+    if(k==="p2"||k==="p"){
+      if(hits.length){
+        hits.forEach(h=>pushPhone(h.num,k==="p2",false));
+      }else{
+        notes.push("Could not read this as a phone number: "+l);
+      }
+      return;
+    }
+    if(hits.length){
+      if(!k&&!name&&hits[0].index>0){
+        const before=tidyRest(l.slice(0,hits[0].index));
+        const afterHits=hits.slice(1).map(h=>({num:h.num,index:h.index-hits[0].end,end:h.end-hits[0].end}));
+        const after=stripPhoneHits(l.slice(hits[0].end),afterHits);
+        if(before&&!looksLikeAddrPrefix(before)){
+          name=before;
+          hits.forEach(h=>pushPhone(h.num,false,false));
+          if(after)addr.push({v:after,rank:0,i:addr.length});
+          return;
+        }
+      }
+      const rem=stripPhoneHits(l,hits);
+      const isPurePhone=!rem||loneRe.test(rem);
+      hits.forEach(h=>pushPhone(h.num,false,!isPurePhone&&k==="a"));
+      if(!isPurePhone){
+        if(k==="n"){name=rem;return}
+        if(k==="a"){addr.push({v:rem,rank,i:addr.length});return}
+        if(!name){
+          const parts=rem.split(",").map(s=>s.trim()).filter(Boolean);
+          if(parts.length>=2&&parts[0].length<=40&&!/\d/.test(parts[0])&&!looksLikeAddrPrefix(parts[0])){
+            name=parts[0];
+            addr.push({v:parts.slice(1).join(", "),rank:0,i:addr.length});
+          }else{
+            name=rem;
+          }
+        }else{
+          addr.push({v:rem,rank:0,i:addr.length});
+        }
+      }
+      return;
+    }
+    if(k==="n"){name=l;return}
+    if(k==="a"){addr.push({v:l,rank,i:addr.length});return}
+    if(!name)name=l;else addr.push({v:l,rank:0,i:addr.length});
+  });
+  addr.sort((a,b)=>a.rank-b.rank||a.i-b.i);
+  return {
+    name,
+    phone,
+    phone2,
+    address:addr.map(a=>tidy(a.v)).filter(Boolean).join(", ").replace(/\s{2,}/g," "),
+    notes
+  };
+}
+
+function parseCustomerInfo(raw){
+  const L=String(raw||"").replace(/\r/g,"").split("\n").map(l=>l.trim()).filter(Boolean);
+  return parseCustomerLines(L);
+}
 
 function splitItemVariant(rawName){
   let base=String(rawName||"").trim();
@@ -461,39 +586,10 @@ function parseMsg(raw){
     else if(r.advance!=null&&r.cod!=null&&Math.abs(r.msgTotal-r.advance-r.cod)>=0.5&&Math.abs(full-r.msgTotal-r.advance)>=0.5)r.notes.push("Total − advance is "+tk(r.msgTotal-r.advance)+", but the message COD is "+tk(r.cod)+". Check it.");
     if(r.advance!=null&&Math.abs(full-r.msgTotal)>=0.5&&Math.abs(full-(r.msgTotal+r.advance))<0.5){r.afterAdvance=true;r.notes.push("The message Total looks like the amount left after the advance. The full order value is "+tk(full)+". Check it.")}
   }
-  const phRe=/(?:\+?88)?01[3-9]\d{8}/,strip=p=>p.replace(/^\+?88/,"");
-  let name="",phone="";
-  const addr=[],segs=[];
-  cus.forEach(l0=>{
-    if(loneRe.test(l0))return;
-    let nm;
-    if(!name&&!startRe.test(l0)&&(nm=l0.match(/^(?:customer\s*name|name|নাম)\s+(.+)$/i))){name=nm[1].trim();return}
-    let rest=l0,k="",rank=0;
-    const m=l0.match(startRe);
-    if(m){k=kindOf(m[0]);rank=rankOf(m[0]);rest=l0.slice(m[0].length)}
-    const ms=[...rest.matchAll(midRe())];
-    if(!ms.length){segs.push({k,v:rest.trim(),rank});return}
-    const first=rest.slice(0,ms[0].index).trim();
-    if(first||m)segs.push({k,v:first,rank});
-    ms.forEach((x,j)=>{const end=j+1<ms.length?ms[j+1].index:rest.length;segs.push({k:kindOf(x[0]),v:rest.slice(x.index+x[0].length,end).trim(),rank:rankOf(x[0])})});
-  });
-  segs.forEach(({k,v:l,rank})=>{
-    if(!l)return;
-    const flat=en(l).replace(/[\s\-]/g,""),pm=flat.match(phRe);
-    if(k==="p"||(!k&&pm&&flat.replace(pm[0],"").length<=14)){
-      if(pm&&!phone)phone=strip(pm[0]);
-      else if(pm){if(!r.phone2)r.phone2=strip(pm[0]);r.notes.push("A second phone number was found: "+strip(pm[0])+". It was put in the second phone field.")}
-      else r.notes.push("Could not read this as a phone number: "+l);
-      return;
-    }
-    if(k==="n"){name=l;return}
-    if(k==="a"){addr.push({v:l,rank,i:addr.length});return}
-    if(!name)name=l;else addr.push({v:l,rank:0,i:addr.length});
-  });
-  if(!phone){const f=en(cus.join(" ")).replace(/[\s\-]/g,"").match(phRe);if(f){phone=strip(f[0]);r.notes.push("Phone number was found inside the address text.")}}
+  const cp=parseCustomerLines(cus);
+  r.name=cp.name;r.phone=cp.phone;if(cp.phone2)r.phone2=cp.phone2;r.address=cp.address;
+  cp.notes.forEach(n=>r.notes.push(n));
   if(!cus.length)r.notes.push("No customer details found after the order lines.");
-  addr.sort((a,b)=>a.rank-b.rank||a.i-b.i);
-  r.name=name;r.phone=phone;r.address=addr.map(a=>tidy(a.v)).filter(Boolean).join(", ").replace(/\s{2,}/g," ");
   return r;
 }
 
@@ -1358,6 +1454,8 @@ function openManualOrder(){
     phone:"",
     phone2:"",
     address:"",
+    _showCustPaste:false,
+    _custRaw:"",
     items:[{name:"",variant:"",qty:1,price:0,_pid:""}],
     discount:0,
     delivery:0,
@@ -1370,6 +1468,52 @@ function openManualOrder(){
   renderManualOrder();
   previewId();
   ensureCatalog(false);
+}
+function toggleManualCustomerPaste(){
+  if(!O||O.mode!=="manual")return;
+  O._showCustPaste=!O._showCustPaste;
+  const box=$("#custPasteBox"),btn=$("#custPasteBtn");
+  if(box)box.hidden=!O._showCustPaste;
+  if(btn)btn.textContent=O._showCustPaste?"Hide paste box":"📋 Paste customer info";
+  if(O._showCustPaste){
+    const ta=$("#m_custpaste");
+    if(ta&&ta.focus)try{ta.focus()}catch(e){}
+  }
+}
+function clearManualCustomerPaste(){
+  if(!O||O.mode!=="manual")return;
+  O._custRaw="";
+  const ta=$("#m_custpaste"),msg=$("#custPasteMsg");
+  if(ta)ta.value="";
+  if(msg){msg.hidden=true;msg.textContent=""}
+}
+function applyManualCustomerPaste(){
+  if(!O||O.mode!=="manual")return;
+  const ta=$("#m_custpaste"),msg=$("#custPasteMsg");
+  const raw=ta?ta.value:(O._custRaw||"");
+  O._custRaw=raw;
+  if(!String(raw).trim()){
+    if(msg){msg.hidden=false;msg.style.color="var(--bad)";msg.textContent="Paste customer info first (name, number, address, alternate number)."}
+    return;
+  }
+  const c=parseCustomerInfo(raw);
+  const filled=[];
+  if(c.name){O.name=c.name;const el=$("#m_name");if(el)el.value=c.name;filled.push("Name")}
+  if(c.phone){O.phone=c.phone;const el=$("#m_phone");if(el)el.value=c.phone;filled.push("Phone")}
+  if(c.phone2){O.phone2=c.phone2;const el=$("#m_phone2");if(el)el.value=c.phone2;filled.push("Alternate phone")}
+  else if(c.name&&c.phone){O.phone2="";const el=$("#m_phone2");if(el)el.value=""}
+  if(c.address){O.address=c.address;const el=$("#addr");if(el){el.value=c.address;grow(el)}filled.push("Address")}
+  if(typeof memoPreview==="function")memoPreview();
+  if(msg){
+    msg.hidden=false;
+    if(filled.length){
+      msg.style.color="var(--grn)";
+      msg.textContent="Filled: "+filled.join(", ")+".";
+    }else{
+      msg.style.color="var(--bad)";
+      msg.textContent="Could not detect name, phone number, or address in that text.";
+    }
+  }
 }
 function renderManualOrder(){
   if(!O||O.mode!=="manual"){home();return}
@@ -1386,7 +1530,20 @@ function renderManualOrder(){
     <div class="row"><div><label for="oid">Order ID</label><input id="oid" placeholder="Set when saved" value="${esc(O.id)}" oninput="idTyped(this.value)"></div>
     <div><label for="m_date">Date</label><div class="date-wrap"><span class="date-face"><span class="date-val">${esc(fmtDMY(O.date))}</span><span aria-hidden="true">&#128197;</span></span><input id="m_date" type="date" value="${O.date}" onclick="try{this.showPicker&&this.showPicker()}catch(e){}" oninput="O.date=this.value;syncDateFace(this);if(O.idAuto&&this.value)previewId()" onchange="syncDateFace(this)"></div></div></div></div>
 
-  <div class="card"><h3>Customer details</h3>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+      <h3 style="margin:0">Customer details</h3>
+      <button class="btn sm" type="button" id="custPasteBtn" onclick="toggleManualCustomerPaste()">${O._showCustPaste?"Hide paste box":"&#128203; Paste customer info"}</button>
+    </div>
+    <div id="custPasteBox" class="parcel-box" style="margin:8px 0 12px"${O._showCustPaste?"":" hidden"}>
+      <label for="m_custpaste" style="margin-top:0">Paste customer info (name, number, address, alternate number)</label>
+      <textarea id="m_custpaste" rows="4" placeholder="Name: Nusrat Jahan&#10;Number: 01712345678&#10;Address: House 12, Road 5, Mirpur 10, Dhaka&#10;Alt number: 01812345678" oninput="O._custRaw=this.value">${esc(O._custRaw||"")}</textarea>
+      <div class="row" style="margin-top:8px">
+        <button class="btn p sm" type="button" id="custFillBtn" onclick="applyManualCustomerPaste()">Fill customer fields</button>
+        <button class="btn sm" type="button" onclick="clearManualCustomerPaste()">Clear</button>
+      </div>
+      <p id="custPasteMsg" class="hint" style="margin:8px 0 0" hidden></p>
+    </div>
     <label for="m_name">Customer name</label><input id="m_name" value="${esc(O.name)}" placeholder="Full name" oninput="O.name=this.value">
     <label for="m_phone">Phone number</label><input id="m_phone" inputmode="tel" value="${esc(O.phone)}" placeholder="01XXXXXXXXX" oninput="O.phone=this.value.trim()">
     <label for="m_phone2">Second phone number (optional)</label><input id="m_phone2" inputmode="tel" value="${esc(O.phone2||"")}" placeholder="Optional" oninput="O.phone2=this.value.trim()">
