@@ -63,21 +63,67 @@ html.dark .flash.err{border-color:#69322b}
 .flash.warn{background:var(--ambbg);color:var(--amb);border-color:#e5cfa8}
 html.dark .flash.warn{border-color:#5a4320}
 
+.ord-legend{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:11px;padding:8px 10px;border-radius:12px;background:var(--sub);border:1px solid var(--line);font-size:12px;color:var(--mut)}
+.ord-leg-i{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.ord-dot{display:inline-block;width:11px;height:11px;border-radius:4px;border:1px solid rgba(15,23,42,.25);flex:none}
+.ord-dot.st-normal{background:#ffffff}
+.ord-dot.st-exported{background:#bae6fd;border-color:#0284c7}
+.ord-dot.st-dispatched{background:#d9f99d;border-color:#65a30d}
+.ord-dot.st-partial{background:#fed7aa;border-color:#ea580c}
+.ord-dot.st-cancelled{background:#fecaca;border-color:#dc2626}
+
 .ord-list{display:flex;flex-direction:column;gap:9px}
-.ord-btn{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;padding:13px 14px;border-radius:16px;border:1px solid var(--line);background:var(--in);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:border-color .15s ease,background-color .15s ease,transform .08s ease;box-shadow:0 1px 2px rgba(45,38,24,.04)}
-html.dark .ord-btn{box-shadow:0 1px 2px rgba(0,0,0,.3)}
-.ord-btn:hover,.ord-btn:focus-visible{border-color:var(--grn);background:var(--sub);outline:none}
+.ord-btn{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;padding:13px 14px;border-radius:16px;border:1px solid var(--line);background:#ffffff;color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:border-color .15s ease,background-color .15s ease,transform .08s ease;box-shadow:0 1px 2px rgba(45,38,24,.04)}
+html.dark .ord-btn{box-shadow:0 1px 2px rgba(0,0,0,.3);background:#1b232e}
+.ord-btn.st-normal{background:#ffffff;border-color:#d8e1eb;color:#1c1b1f}
+.ord-btn.st-normal:hover,.ord-btn.st-normal:focus-visible{background:#f8fafc;border-color:var(--grn);outline:none}
+.ord-btn.st-exported{background:#e0f2fe;border-color:#7dd3fc;color:#0c2d48}
+.ord-btn.st-exported .meta,.ord-btn.st-exported .cod{color:#1e4e72}
+.ord-btn.st-exported:hover,.ord-btn.st-exported:focus-visible{background:#bae6fd;border-color:#0284c7;outline:none}
+.ord-btn.st-dispatched{background:#ecfccb;border-color:#a3e635;color:#1a2e05}
+.ord-btn.st-dispatched .meta,.ord-btn.st-dispatched .cod{color:#365314}
+.ord-btn.st-dispatched:hover,.ord-btn.st-dispatched:focus-visible{background:#d9f99d;border-color:#65a30d;outline:none}
+.ord-btn.st-partial{background:#ffedd5;border-color:#fdba74;color:#431407}
+.ord-btn.st-partial .meta,.ord-btn.st-partial .cod{color:#7c2d12}
+.ord-btn.st-partial:hover,.ord-btn.st-partial:focus-visible{background:#fed7aa;border-color:#ea580c;outline:none}
+.ord-btn.st-cancelled{background:#fee2e2;border-color:#fca5a5;color:#450a0a}
+.ord-btn.st-cancelled .meta,.ord-btn.st-cancelled .cod{color:#7f1d1d}
+.ord-btn.st-cancelled:hover,.ord-btn.st-cancelled:focus-visible{background:#fecaca;border-color:#dc2626;outline:none}
+html.dark .ord-btn.st-normal{background:#1b232e;border-color:#344356;color:#edf2f7}
+html.dark .ord-btn.st-normal:hover,html.dark .ord-btn.st-normal:focus-visible{background:#222d3b;border-color:var(--grn)}
+html.dark .ord-btn.st-exported{background:#0f2e47;border-color:#38bdf8;color:#e0f2fe}
+html.dark .ord-btn.st-exported .meta,html.dark .ord-btn.st-exported .cod{color:#93c5fd}
+html.dark .ord-btn.st-exported:hover{background:#143a59}
+html.dark .ord-btn.st-dispatched{background:#1d3311;border-color:#84cc16;color:#ecfccb}
+html.dark .ord-btn.st-dispatched .meta,html.dark .ord-btn.st-dispatched .cod{color:#bef264}
+html.dark .ord-btn.st-dispatched:hover{background:#244015}
+html.dark .ord-btn.st-partial{background:#3d210b;border-color:#fb923c;color:#ffedd5}
+html.dark .ord-btn.st-partial .meta,html.dark .ord-btn.st-partial .cod{color:#fdba74}
+html.dark .ord-btn.st-partial:hover{background:#4c290d}
+html.dark .ord-btn.st-cancelled{background:#421519;border-color:#f87171;color:#fee2e2}
+html.dark .ord-btn.st-cancelled .meta,html.dark .ord-btn.st-cancelled .cod{color:#fca5a5}
+html.dark .ord-btn.st-cancelled:hover{background:#521a20}
+.ord-btn:hover,.ord-btn:focus-visible{border-color:var(--grn);outline:none}
 .ord-btn:active{transform:scale(.995)}
 .ord-btn .main{min-width:0;flex:1}
-.ord-btn .title{font-weight:700;font-size:15.5px;line-height:1.3;overflow-wrap:anywhere}
-.ord-btn .meta{color:var(--mut);font-size:13px;margin-top:4px;line-height:1.35;overflow-wrap:anywhere}
+.ord-btn .title{font-weight:700;font-size:15.5px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ord-btn .meta{color:var(--mut);font-size:13px;margin-top:4px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ord-btn .st-lbl{font-weight:700}
 .ord-btn .side{text-align:right;flex:none;white-space:nowrap}
-.ord-btn .amt{font-weight:700;font-size:16px;color:var(--ink)}
+.ord-btn .amt{font-weight:700;font-size:16px;color:inherit}
 .ord-btn .cod{color:var(--mut);font-size:12.5px;margin-top:2px}
 
-.tag{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--bd);color:var(--grn);font-size:11.5px;font-weight:700;margin-left:6px;vertical-align:middle}
-.tag.warn{background:var(--ambbg);color:var(--amb)}
-.tag.bad{background:var(--badbg);color:var(--bad)}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--bd);color:var(--grn);font-size:11.5px;font-weight:700;margin-left:6px;vertical-align:middle;white-space:nowrap}
+.tag.sky{background:#bae6fd;color:#0369a1}
+.tag.lime{background:#d9f99d;color:#3f6212}
+.tag.warn{background:#fed7aa;color:#9a3412}
+.tag.bad{background:#fecaca;color:#991b1b}
+html.dark .tag.sky{background:#164e63;color:#7dd3fc}
+html.dark .tag.lime{background:#365314;color:#bef264}
+html.dark .tag.warn{background:#7c2d12;color:#fdba74}
+html.dark .tag.bad{background:#7f1d1d;color:#fca5a5}
+.parcel-box{margin-top:12px;padding:12px;border-radius:16px;border:1px solid var(--line);background:var(--sub)}
+.parcel-box .hint{margin:0 0 10px;font-size:13.5px}
 
 .skel{height:64px;border-radius:16px;background:linear-gradient(90deg,var(--sub) 25%,var(--line) 50%,var(--sub) 75%);background-size:200% 100%;animation:skPulse 1.2s ease-in-out infinite}
 @keyframes skPulse{0%{background-position:200% 0}100%{background-position:-200% 0}}
@@ -175,7 +221,7 @@ html.dark .warn.bad{border-color:#69322b;color:#f59b87}
 </div>
 <div id="themeModal" class="th-modal" hidden onclick="if(event.target===this)closeThemeModal()"></div>
 <script>
-const VER="v9";
+const VER="v10";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
 const tk=n=>"৳ "+Math.round(Number(n)||0).toLocaleString("en-US");
@@ -439,7 +485,7 @@ function renderOrderDetail(flashNote){
     <div class="sum"><span>Phone</span><span>${esc(o.phone||"-")}${o.phone2?" / "+esc(o.phone2):""}</span></div>
     <div class="sum"><span>Address</span><span style="text-align:right;max-width:65%">${esc(o.address||"-")}</span></div>
     <div class="sum m"><span>Order date</span><span>${esc(fmtDMY(o.date))}</span></div>
-    <div class="sum m"><span>Parcel export</span><span>${o.exported?"Exported ("+esc(fmtDMYStamp(o.exported))+")":"Not exported yet"}</span></div>
+    <div class="sum m"><span>Parcel export</span><span id="det_pstatus">${o.exported?"Exported ("+esc(fmtDMYStamp(o.exported))+")":"Not exported yet"}</span></div>
     <div class="sum m"><span>Dispatch status</span><span>${o.packed?"Packed ("+esc(fmtDMYStamp(o.packed))+")":"Not packed yet"}</span></div>
   </div>
 
@@ -477,6 +523,7 @@ function renderOrderDetail(flashNote){
 
   <div class="card"><h3>Order actions</h3>
     <button class="btn p full" type="button" style="margin-bottom:10px" onclick="openEditOrderScreen()">&#9998; Edit order…</button>
+    ${(o.status!=="Cancelled"&&o.status!=="Returned")?`<button class="btn full" type="button" id="det_parcelBtn" style="margin-bottom:10px" onclick="exportDetailOrderParcel()">&#128230; ${o.exported?"Export again for parcel entry (.xlsx)":"Export order for parcel entry (.xlsx)"}</button><p class="hint" id="det_pmsg" style="margin:-2px 0 10px" hidden></p>`:""}
     ${canReturn?`<button class="btn full" type="button" style="margin-bottom:10px" onclick="openReturnScreen()">Return items…</button>`:""}
     ${canCancel?`<button class="btn w full" type="button" id="cancelBtn" style="margin-bottom:10px" onclick="doCancelOrder()">Cancel order (return all to stock)</button>`:""}
     ${o.status==="Partial Return"||o.status==="Returned"?`<p class="hint" style="margin:0 0 10px">Orders with returned items cannot be cancelled.</p>`:""}
@@ -541,8 +588,13 @@ function renderEditOrderScreen(){
     <select id="ed_status" onchange="EDIT.status=this.value;edCalc()">
       ${["Active","Partial Return","Returned","Cancelled"].map(st=>`<option value="${st}" ${EDIT.status===st?"selected":""}>${st}</option>`).join("")}
     </select>
-    ${o.exported?`<label class="chk"><input type="checkbox" ${EDIT.clearExport?"checked":""} onchange="EDIT.clearExport=this.checked"><span>Clear parcel export mark (${esc(fmtDMYStamp(o.exported))}) so it can be re-exported</span></label>`:""}
-    <label class="chk"><input type="checkbox" ${EDIT.packed?"checked":""} onchange="EDIT.packed=this.checked"><span>Marked as packed in Dispatch</span></label>
+    ${o.exported?`<label class="chk"><input type="checkbox" ${EDIT.clearExport?"checked":""} onchange="EDIT.clearExport=this.checked"><span>Clear parcel export mark (${esc(fmtDMYStamp(o.exported))}) so batch export includes it again</span></label>`:""}
+    <label class="chk"><input type="checkbox" ${EDIT.packed?"checked":""} onchange="EDIT.packed=this.checked"><span>Marked as dispatched / packed in Dispatch</span></label>
+    <div class="parcel-box">
+      <p class="hint" id="ed_pstatus">${EDIT.exported?"Parcel export: <b>Exported ("+esc(fmtDMYStamp(EDIT.exported))+")</b>":"Parcel export: <b>Not exported yet</b>"}</p>
+      <button class="btn full" type="button" id="ed_parcelBtn" onclick="exportEditedOrderParcel()">&#128230; ${EDIT.exported?"Export again for parcel entry (.xlsx)":"Export order for parcel entry (.xlsx)"}</button>
+      <p class="hint" id="ed_pmsg" style="margin:8px 0 0"></p>
+    </div>
   </div>
 
   <div class="card"><h3>Customer details</h3>
@@ -613,6 +665,97 @@ function edCalc(){
   $("#ed_cod").textContent=tk(cod);
   const b=$("#edbadge");
   if(b){b.textContent=EDIT.status;b.className=statusBadgeClass(EDIT.status)}
+}
+function ensureExcelJS(){
+  if(typeof ExcelJS!=="undefined")return Promise.resolve(true);
+  return new Promise(res=>{
+    if(typeof document==="undefined"||!document.head){res(false);return}
+    const s=document.createElement("script");
+    s.src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js";
+    s.onload=()=>res(true);
+    s.onerror=()=>res(false);
+    document.head.appendChild(s);
+  });
+}
+async function runOrderParcelExport(opts){
+  const pmsg=$(opts.msgSel),btn=$(opts.btnSel),pst=$(opts.statusSel);
+  const setPM=(txt,isErr)=>{if(pmsg){pmsg.hidden=false;pmsg.style.color=isErr?"var(--bad)":"var(--grn)";pmsg.textContent=txt}};
+  if(opts.status==="Cancelled"||opts.status==="Returned"){
+    return setPM("Cancelled or returned orders cannot be exported for parcel entry.",true);
+  }
+  const name=String(opts.name||"").trim();
+  const phone=String(opts.phone||"").trim();
+  const phone2=String(opts.phone2||"").trim();
+  const address=String(opts.address||"").trim();
+  if(!name||!phone||!address){
+    return setPM("Fill in customer name, phone, and address before exporting.",true);
+  }
+  const activeItems=(opts.items||[]).filter(i=>String(i.name||"").trim()&&(Number(i.qty)||0)>0);
+  if(!activeItems.length){
+    return setPM("Add at least one active product with quantity above 0.",true);
+  }
+  const cod=Math.max(0,(Number(opts.total)||0)-(Number(opts.advance)||0));
+  const note=activeItems.map(i=>i.label+" ×"+(Number(i.qty)||0)).join("; ");
+  const invId=String(opts.invId||opts.markId||"").trim();
+  let exportedNow=!!opts.exported;
+  if(btn){btn.disabled=true;btn.textContent="Preparing Excel…"}
+  setPM("Preparing parcel entry file…",false);
+  try{
+    const okLib=await ensureExcelJS();
+    if(!okLib||typeof ExcelJS==="undefined")throw new Error("The Excel library did not load. Check your internet connection and try again.");
+    const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet("Sheet1");
+    const cols=[["Invoice",16],["Name",24],["Address",50],["Phone",15],["Amount",12],["Note",50],["Contact Name",16],["Contact Phone",15]];
+    ws.columns=cols.map(([h,w])=>({header:h,width:w}));
+    ws.getRow(1).font={bold:true};
+    ws.getColumn(4).numFmt="@";ws.getColumn(8).numFmt="@";
+    const r=ws.addRow([invId,name,address,String(phone),Number(cod),note,null,phone2?String(phone2):null]);
+    r.getCell(4).numFmt="@";r.getCell(8).numFmt="@";
+    const buf=await wb.xlsx.writeBuffer();
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+    a.download="Pozzo Toys Parcel Entry "+invId+" "+fmtDMY(today())+".xlsx";
+    if(document.body&&document.body.appendChild){document.body.appendChild(a);a.click();a.remove()}else a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+    const mk=await api({action:"mark",ids:[opts.markId||invId],today:today()});
+    if(mk&&mk.ok){
+      const stamp=mk.stamp||today();
+      exportedNow=true;
+      if(opts.onMarked)opts.onMarked(stamp);
+      clearAllMonthCache();
+      postOrderDirty(opts.markId||invId);
+      if(pst)pst.innerHTML=opts.statusPrefix?opts.statusPrefix+"<b>Exported ("+esc(fmtDMYStamp(stamp))+")</b>":"Exported ("+esc(fmtDMYStamp(stamp))+")";
+      setPM("Downloaded parcel entry file for "+invId+" (COD "+tk(cod)+") and updated export stamp.",false);
+    }else{
+      setPM("Downloaded parcel entry file for "+invId+" (COD "+tk(cod)+").",false);
+    }
+  }catch(err){
+    setPM(err&&err.message?err.message:"Could not export parcel file.",true);
+  }finally{
+    if(btn){btn.disabled=false;btn.innerHTML="&#128230; "+(exportedNow?"Export again for parcel entry (.xlsx)":"Export order for parcel entry (.xlsx)")}
+  }
+}
+async function exportDetailOrderParcel(){
+  if(!DETAIL||!DETAIL.order)return;
+  const o=DETAIL.order;
+  const items=(o.items||[]).map(it=>({name:it.displayName||it.name||"",label:fullItemName({name:it.displayName||it.name||"",variant:it.variant||""}),qty:Number(it.qty)||0}));
+  return runOrderParcelExport({
+    msgSel:"#det_pmsg",btnSel:"#det_parcelBtn",statusSel:"#det_pstatus",statusPrefix:"",
+    status:o.status,name:o.name,phone:o.phone,phone2:o.phone2,address:o.address,
+    total:o.total,advance:o.advance,items:items,invId:o.id,markId:o.id,exported:o.exported,
+    onMarked:stamp=>{o.exported=stamp;const s=(state.orders||[]).find(x=>x.id===o.id);if(s)s.exported=stamp}
+  });
+}
+async function exportEditedOrderParcel(){
+  if(!EDIT)return;
+  edCalc();
+  const o=EDIT.origOrder;
+  const items=(EDIT.items||[]).map(i=>({name:i.name,label:fullItemName(i),qty:Number(i.qty)||0}));
+  return runOrderParcelExport({
+    msgSel:"#ed_pmsg",btnSel:"#ed_parcelBtn",statusSel:"#ed_pstatus",statusPrefix:"Parcel export: ",
+    status:EDIT.status,name:EDIT.name,phone:EDIT.phone,phone2:EDIT.phone2,address:EDIT.address,
+    total:EDIT.total,advance:EDIT.advance,items:items,invId:EDIT.id||o.id,markId:o.id,exported:EDIT.exported,
+    onMarked:stamp=>{EDIT.exported=stamp;o.exported=stamp;EDIT.clearExport=false}
+  });
 }
 async function submitEditOrder(){
   if(!EDIT)return;
@@ -1102,7 +1245,34 @@ async function memoShare(){
   }else m.textContent="Sharing is not available here. Use Download PNG, then send the file.";
 }
 
-function statusTag(st){
+function orderVisualState(o){
+  const st=String((o&&o.status)||"Active").trim();
+  if(st==="Cancelled"||st==="Returned")return "cancelled";
+  if(st==="Partial Return"||/partial/i.test(st))return "partial";
+  if(o&&o.packed)return "dispatched";
+  if(o&&o.exported)return "exported";
+  return "normal";
+}
+function statusMetaLabel(o){
+  if(!o||typeof o!=="object")return "";
+  const st=String(o.status||"Active").trim();
+  if(st==="Cancelled"||st==="Returned")return st;
+  if(st==="Partial Return"||/partial/i.test(st))return st;
+  if(o.packed)return "Dispatched";
+  if(o.exported)return "Exported";
+  return "";
+}
+function statusTag(oOrSt){
+  if(oOrSt&&typeof oOrSt==="object"){
+    const o=oOrSt;
+    const st=o.status||"Active";
+    if(st==="Cancelled"||st==="Returned")return `<span class="tag bad">${esc(st)}</span>`;
+    if(st==="Partial Return"||/partial/i.test(st))return `<span class="tag warn">${esc(st)}</span>`;
+    if(o.packed)return `<span class="tag lime">Dispatched</span>`;
+    if(o.exported)return `<span class="tag sky">Exported</span>`;
+    return "";
+  }
+  const st=oOrSt;
   if(!st||st==="Active")return "";
   if(st==="Partial Return")return `<span class="tag warn">${esc(st)}</span>`;
   return `<span class="tag bad">${esc(st)}</span>`;
@@ -1196,7 +1366,11 @@ function filteredOrders(){
   const ql=state.q.trim().toLowerCase();
   return (state.orders||[]).filter(o=>{
     const st=o.status||"Active";
-    if(state.statusFilter!=="all"&&st!==state.statusFilter)return false;
+    const vs=orderVisualState(o);
+    if(state.statusFilter==="Normal"){if(vs!=="normal")return false}
+    else if(state.statusFilter==="Exported"){if(vs!=="exported")return false}
+    else if(state.statusFilter==="Dispatched"){if(vs!=="dispatched")return false}
+    else if(state.statusFilter!=="all"&&st!==state.statusFilter)return false;
     if(!ql)return true;
     return (String(o.id||"")+" "+String(o.name||"")+" "+String(o.phone||"")+" "+String(o.date||"")+" "+fmtDMY(o.date)).toLowerCase().includes(ql);
   });
@@ -1251,8 +1425,11 @@ function render(){
       <input id="ordSearch" class="search" type="search" placeholder="Search ID, name, phone…" value="${esc(state.q)}" oninput="state.q=this.value;renderOrderListOnly()">
       <select id="ordStatus" aria-label="Filter status" onchange="state.statusFilter=this.value;renderOrderListOnly()">
         <option value="all"${state.statusFilter==="all"?" selected":""}>All status (${allList.length})</option>
-        <option value="Active"${state.statusFilter==="Active"?" selected":""}>Active</option>
-        <option value="Partial Return"${state.statusFilter==="Partial Return"?" selected":""}>Partial Return</option>
+        <option value="Normal"${state.statusFilter==="Normal"?" selected":""}>Normal</option>
+        <option value="Exported"${state.statusFilter==="Exported"?" selected":""}>Exported</option>
+        <option value="Dispatched"${state.statusFilter==="Dispatched"?" selected":""}>Dispatched</option>
+        <option value="Active"${state.statusFilter==="Active"?" selected":""}>Active (all)</option>
+        <option value="Partial Return"${state.statusFilter==="Partial Return"?" selected":""}>Partial cancelled</option>
         <option value="Returned"${state.statusFilter==="Returned"?" selected":""}>Returned</option>
         <option value="Cancelled"${state.statusFilter==="Cancelled"?" selected":""}>Cancelled</option>
       </select>
@@ -1265,6 +1442,13 @@ function render(){
     <div class="summary-bar num">
       <span id="ordSummaryText">${state.loading?"Loading "+esc(mName)+" "+state.year+" orders…":`<b>${list.length}</b> of <b>${allList.length}</b> order${allList.length===1?"":"s"} · Active: <b>${activeCnt}</b> · Value: <b>${tk(activeSum)}</b>`}</span>
       ${state.syncing?`<span>Syncing…</span>`:`<span>Tap any order to open summary</span>`}
+    </div>
+    <div class="ord-legend" aria-label="Order status color key">
+      <span class="ord-leg-i"><i class="ord-dot st-normal"></i>Normal</span>
+      <span class="ord-leg-i"><i class="ord-dot st-exported"></i>Exported</span>
+      <span class="ord-leg-i"><i class="ord-dot st-dispatched"></i>Dispatched</span>
+      <span class="ord-leg-i"><i class="ord-dot st-partial"></i>Partial cancelled</span>
+      <span class="ord-leg-i"><i class="ord-dot st-cancelled"></i>Cancelled</span>
     </div>
     <div id="ordListBox" class="ord-list">${renderOrderButtonsHtml(list)}</div>
   </div>
@@ -1279,16 +1463,20 @@ function renderOrderButtonsHtml(list){
       ?`No matching orders in ${esc(mName)} ${state.year}.`
       :`No orders found for ${esc(mName)} ${state.year}.`}</div>`;
   }
-  return list.map(o=>`<button class="ord-btn" type="button" onclick="openOrderSummary('${esc(o.id)}')">
+  return list.map(o=>{
+    const vs=orderVisualState(o);
+    const stLbl=statusMetaLabel(o);
+    return `<button class="ord-btn st-${vs}" type="button" onclick="openOrderSummary('${esc(o.id)}')">
     <div class="main">
-      <div class="title num">${esc(o.id)}${statusTag(o.status)} · ${esc(o.name||"Customer")}</div>
-      <div class="meta num">${esc(fmtDMY(o.date))}${o.phone?" · "+esc(o.phone):""}${o.items&&o.items.length?" · "+o.items.length+" item"+(o.items.length===1?"":"s"):""}</div>
+      <div class="title num">${esc(o.id)} · ${esc(o.name||"Customer")}</div>
+      <div class="meta num">${stLbl?`<span class="st-lbl">${esc(stLbl)}</span> · `:""}${esc(fmtDMY(o.date))}${o.phone?" · "+esc(o.phone):""}${o.items&&o.items.length?" · "+o.items.length+" item"+(o.items.length===1?"":"s"):""}</div>
     </div>
     <div class="side num">
       <div class="amt">${tk(o.total)}</div>
       <div class="cod">COD ${tk(o.cod)}</div>
     </div>
-  </button>`).join("");
+  </button>`;
+  }).join("");
 }
 
 function renderOrderListOnly(){
