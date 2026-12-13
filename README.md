@@ -1,4 +1,4 @@
-# Pozzo Manager (v4)
+# Pozzo Manager (v11)
 
 One installable app ordered **Stock | Sale | Dashboard | Sticker | Dispatch** (opening on **Dashboard**) with **pull-down-to-refresh** on every page. Swipe left and right, or tap the tabs at the top.
 
