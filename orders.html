@@ -6,9 +6,11 @@
 <meta name="theme-color" content="#2b4f48">
 <title>Pozzo Manager – Sales</title>
 <meta name="description" content="Pozzo Toys Sales, Order Entry, Cancel, Return, Cash Memo, and Parcel Export.">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png?v=17">
-<link rel="apple-touch-icon" href="icon-192.png?v=17">
+<link rel="manifest" href="manifest.webmanifest?v=19">
+<link rel="icon" href="icon-192.png?v=19">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=19">
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
@@ -61,13 +63,36 @@ textarea{resize:vertical;line-height:1.5}
 .chk{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:var(--sub);margin:12px 0 0;cursor:pointer;font-size:15px}
 .chk input{width:20px;height:20px;padding:0;margin:0;flex:none}
 .row{display:flex;gap:12px;align-items:stretch}.row>*{flex:1;min-width:0}
-.pr{background:var(--sub);border:1px solid var(--line);border-radius:20px;padding:14px;margin-bottom:12px;max-width:100%}
-.pr .h{display:flex;justify-content:space-between;align-items:center;color:var(--mut);margin-bottom:10px;gap:8px}
+.pr{background:var(--sub);border:1.5px solid var(--line);border-radius:20px;padding:14px;margin-bottom:12px;max-width:100%;transition:background-color .15s ease,border-color .15s ease}
+.pr.st-ok{background:#eefaf2;border-color:#68c48d}
+.pr.st-warn{background:#fef7ea;border-color:#e5b864}
+.pr.st-bad{background:#fdf0ed;border-color:#e08677}
+html.dark .pr.st-ok{background:#12291c;border-color:#2c7a4e}
+html.dark .pr.st-warn{background:#2d2210;border-color:#8a6121}
+html.dark .pr.st-bad{background:#321716;border-color:#8a3730}
+.pr .h{display:flex;justify-content:space-between;align-items:center;color:var(--mut);margin-bottom:10px;gap:8px;flex-wrap:wrap}
+.pr .h-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .pr .h button{border:0;background:none;color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+.st-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;background:var(--bd);color:var(--deep);white-space:nowrap}
+.st-badge.st-ok{background:#d4f2df;color:#116337}
+.st-badge.st-warn{background:#fae7bf;color:#875007}
+.st-badge.st-bad{background:#fad8d2;color:#9e2a1b}
+html.dark .st-badge.st-ok{background:#1b472d;color:#73ebb0}
+html.dark .st-badge.st-warn{background:#4a3514;color:#f6c56d}
+html.dark .st-badge.st-bad{background:#54201c;color:#f89a8e}
+.match-bar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px;align-items:center}
 .pr .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:6px;align-items:end}
 .pr .grid>div{min-width:0}
 .pr .grid label{margin:8px 0 6px;color:var(--mut)}
-.sub{padding:14px 0;font-weight:600}
+.sub{padding:14px 0;font-weight:700}
+.sub.st-ok,.sub.st-warn,.sub.st-bad{padding:12px 10px;border-radius:16px;text-align:center;border:1.5px solid transparent}
+.sub.st-ok{background:#d9f5e3;border-color:#3ea86b;color:#0f5c31}
+.sub.st-warn{background:#fcedce;border-color:#d98c1c;color:#824d07}
+.sub.st-bad{background:#fbe0db;border-color:#d14334;color:#942417}
+html.dark .sub.st-ok{background:#173d27;border-color:#34935c;color:#7ef0af}
+html.dark .sub.st-warn{background:#443011;border-color:#c98a2c;color:#f7cb77}
+html.dark .sub.st-bad{background:#4b1b18;border-color:#c2483b;color:#f99b90}
+.msg-orig{font-size:12.5px;color:var(--mut);margin:4px 0 8px}
 .btn{display:flex;gap:8px;align-items:center;justify-content:center;width:100%;padding:16px;border-radius:18px;border:1px solid var(--line);background:var(--in);font:inherit;font-size:17px;font-weight:600;color:var(--ink);cursor:pointer}
 .btn.p{background:var(--grn);border-color:var(--grn);color:var(--on-acc)}
 .btn.w{background:#f6e4dc;border-color:#e8bfae;color:var(--bad)}
@@ -167,7 +192,7 @@ html.dark .ac-list{box-shadow:0 10px 26px rgba(0,0,0,.45)}
 <body>
 <script>if(window.self!==window.top)document.documentElement.classList.add("embed");try{var _p=JSON.parse(localStorage.getItem("pt_palette")||"null");if(_p&&/^(slate|obsidian|carbon|navy|forest|espresso|plum|steel)$/.test(_p.b||""))document.documentElement.classList.add("dark");else if(!_p&&localStorage.getItem("pt_theme")==="dark")document.documentElement.classList.add("dark")}catch(e){}</script>
 <div id="ptr" class="ptr" aria-live="polite"><span class="ptr-ic" aria-hidden="true">&#8595;</span><span class="ptr-tx">Pull down to refresh</span></div>
-<header><button id="themeBtn" class="theme-btn" type="button" onclick="openThemeModal()" aria-label="Customize theme palette"><span class="theme-dots"><i id="thDot1"></i><i id="thDot2"></i><i id="thDot3"></i></span><span>Theme</span></button><img src="icon-192.png?v=17" alt="Pozzo Toys"><h1>Pozzo Manager</h1></header>
+<header><button id="themeBtn" class="theme-btn" type="button" onclick="openThemeModal()" aria-label="Customize theme palette"><span class="theme-dots"><i id="thDot1"></i><i id="thDot2"></i><i id="thDot3"></i></span><span>Theme</span></button><img src="logo.png?v=19" alt="Pozzo Toys"><h1>Pozzo Manager</h1></header>
 <main id="app"></main>
 <div class="bar" id="bar" hidden>
   <button class="btn" id="barL" onclick="home()">&larr; Start over</button>
@@ -1349,15 +1374,17 @@ async function ensureCatalog(force){
         localStorage.setItem("pt_stock_cache",s);
         try{sessionStorage.setItem("pt_stock_cache",s)}catch(e){}
       }catch(e){}
-      if(O&&O.mode==="manual"){
+      if(O&&(O.mode==="manual"||O.mode==="msg")){
+        if(O.mode==="msg")autoMatchOrderItems(false);
         const act=document&&document.activeElement;
         const editingItem=act&&act.id&&/^(?:psel|pname|pvar|pqty|pprice)\d+$/.test(act.id);
         if(!editingItem){
-          manualItems();
+          renderOrderItems();
           calc();
         }else{
           const m=act.id.match(/^pname(\d+)$/);
           if(m)renderProductSuggestions(Number(m[1]),act.value);
+          updateItemStatusUI();
         }
         const cs=$("#catStatus");
         if(cs)cs.textContent=CATALOG.length+" active products loaded from Stock";
@@ -1365,12 +1392,122 @@ async function ensureCatalog(force){
     }
   }finally{CATALOG_LOADING=false}
 }
+function catToks(s){
+  return String(s||"").toLowerCase().replace(/[^a-z0-9\u0980-\u09ff]+/g," ").trim().split(" ").filter(Boolean);
+}
+function catLev(a,b){
+  const m=a.length,n=b.length,d=[];
+  for(let j=0;j<=n;j++)d.push(j);
+  for(let i=1;i<=m;i++){
+    let prev=d[0];d[0]=i;
+    for(let j=1;j<=n;j++){
+      const tmp=d[j];
+      d[j]=Math.min(d[j]+1,d[j-1]+1,prev+(a.charAt(i-1)===b.charAt(j-1)?0:1));
+      prev=tmp;
+    }
+  }
+  return d[n];
+}
+function catTokEq(a,b){
+  if(a===b)return true;
+  const m=Math.min(a.length,b.length);
+  if(m<5)return false;
+  return catLev(a,b)<=(m>=7?2:1);
+}
+function catNameScore(a,b){
+  const A=catToks(a),B=catToks(b);
+  if(!A.length||!B.length)return 0;
+  const used={};
+  let m=0;
+  A.forEach(x=>{
+    const j=B.findIndex((y,k)=>!used[k]&&catTokEq(x,y));
+    if(j>-1){used[j]=true;m++}
+  });
+  const small=Math.min(A.length,B.length),big=Math.max(A.length,B.length);
+  return (m/small)*(0.5+0.5*m/big);
+}
+function catAliasList(p){
+  return p&&p.aliases?p.aliases.split(/[,;|]/).map(a=>a.trim()).filter(Boolean):[];
+}
+function scoreCatalogProduct(p,typed){
+  const q=String(typed||"").trim();
+  if(!q)return 0;
+  const ql=q.toLowerCase();
+  const als=catAliasList(p);
+  if(p.name.toLowerCase()===ql||p.id.toLowerCase()===ql||als.some(a=>a.toLowerCase()===ql))return 1;
+  const flatQ=ql.replace(/[^a-z0-9\u0980-\u09ff]+/g,"");
+  if(flatQ&&([p.name,p.id].concat(als).some(s=>s.toLowerCase().replace(/[^a-z0-9\u0980-\u09ff]+/g,"")===flatQ)))return 0.98;
+  const base=splitItemVariant(q).name;
+  const scoreStr=s=>{
+    let sc=catNameScore(p.name,s);
+    als.forEach(a=>{sc=Math.max(sc,catNameScore(a,s))});
+    return sc;
+  };
+  let best=scoreStr(q);
+  if(base&&base!==q)best=Math.max(best,scoreStr(base)*0.96);
+  return best;
+}
 function findCatalogProduct(val){
   const q=String(val||"").trim().toLowerCase();
   if(!q)return null;
   let hit=CATALOG.find(p=>p.name.toLowerCase()===q||p.id.toLowerCase()===q);
   if(hit)return hit;
   return CATALOG.find(p=>p.aliases&&p.aliases.split(/[,;|]/).some(a=>a.trim().toLowerCase()===q))||null;
+}
+function matchCatalogForItem(it){
+  if(!it||!CATALOG.length)return null;
+  const q=String(it._msgName||it.name||"").trim();
+  if(!q)return null;
+  const exact=findCatalogProduct(q);
+  if(exact)return exact;
+  const scored=CATALOG.map(p=>({p,s:scoreCatalogProduct(p,q)})).filter(x=>x.s>=0.8).sort((a,b)=>b.s-a.s);
+  if(!scored.length)return null;
+  const pr=Number(it.price)||0;
+  const withPrice=pr>0?scored.filter(x=>x.p.price===pr||(Array.isArray(x.p.prices)&&x.p.prices.includes(pr))):[];
+  if(withPrice.length){
+    if(withPrice.length===1||withPrice[0].s-withPrice[1].s>=0.1)return withPrice[0].p;
+  }
+  if(scored.length===1||scored[0].s-scored[1].s>=0.12)return scored[0].p;
+  return null;
+}
+function autoMatchOrderItems(overwriteExisting){
+  if(!O||!Array.isArray(O.items))return;
+  O.items.forEach(it=>{
+    if(it._msgName===undefined)it._msgName=String(it.name||"").trim();
+    if(it._manualPick&&!overwriteExisting)return;
+    const cur=it._pid?CATALOG.find(p=>p.id===it._pid):null;
+    if(cur&&!overwriteExisting)return;
+    const hit=matchCatalogForItem(it);
+    if(hit){
+      it._pid=hit.id;
+      it.name=hit.name;
+      if(!(Number(it.price)>0))it.price=Number(hit.price)||0;
+    }else if(!cur){
+      it._pid="";
+    }
+  });
+}
+function getItemMatchInfo(it){
+  const nm=String(it&&it.name||"").trim();
+  const matched=it&&(it._pid?CATALOG.find(p=>p.id===it._pid):findCatalogProduct(nm));
+  const qty=Math.max(0,Number(it&&it.qty)||0);
+  if(!matched){
+    const isEmptyManual=O&&O.mode==="manual"&&!nm&&!(it&&it._pid);
+    if(isEmptyManual)return {state:"empty",cls:"",label:"",matched:null};
+    return {
+      state:"unmatched",
+      cls:"st-warn",
+      label:CATALOG.length?"Unmatched":(CATALOG_LOADING?"Checking stock…":"Unmatched"),
+      matched:null
+    };
+  }
+  if(matched.stock<=0){
+    return {state:"oos",cls:"st-bad",label:"Out of stock (0 left)",matched};
+  }
+  if(qty>matched.stock){
+    return {state:"oos",cls:"st-bad",label:"Short stock ("+matched.stock+" left)",matched};
+  }
+  return {state:"matched",cls:"st-ok",label:"Matched · "+matched.stock+" left",matched};
 }
 function matchingCatalogProducts(val){
   const q=String(val||"").trim().toLowerCase();
@@ -1434,9 +1571,10 @@ function pickCatalogSuggestion(i,pid){
   const p=CATALOG.find(x=>x.id===pid);
   if(!p)return;
   O.items[i]._pid=p.id;
+  O.items[i]._manualPick=true;
   O.items[i].name=p.name;
-  O.items[i].price=Number(p.price)||0;
-  manualItems();
+  if(O.mode!=="msg"||!(Number(O.items[i].price)>0))O.items[i].price=Number(p.price)||0;
+  renderOrderItems();
   calc();
 }
 function openManualOrder(){
@@ -1571,22 +1709,25 @@ function renderManualOrder(){
   const addr=$("#addr");if(addr)grow(addr);
   calc();
 }
-function manualItems(){
-  if(!O||O.mode!=="manual")return;
+function renderOrderItems(){
+  if(!O||!Array.isArray(O.items))return;
   const el=$("#items");if(!el)return;
   el.innerHTML=O.items.map((it,i)=>{
-    const matched=it._pid?CATALOG.find(p=>p.id===it._pid):findCatalogProduct(it.name);
+    const info=getItemMatchInfo(it);
+    const matched=info.matched;
     const pidVal=matched?matched.id:"";
     const altPrices=matched&&matched.prices&&matched.prices.length>1?matched.prices:[];
-    return `<div class="pr"><div class="h"><span>Product ${i+1}</span><button type="button" onclick="manualRmItem(${i})">Remove</button></div>
-      <label style="margin:0 0 6px;color:var(--mut);font-size:14px">Select from catalog</label>
+    const showOrig=it._msgName&&matched&&it._msgName.toLowerCase()!==matched.name.toLowerCase();
+    return `<div class="pr${info.cls?" "+info.cls:""}" id="pr${i}"><div class="h"><span class="h-left"><span>Product ${i+1}</span><span class="st-badge${info.cls?" "+info.cls:""}" id="stbadge${i}"${info.label?"":" hidden"}>${esc(info.label)}</span></span><button type="button" onclick="rmItem(${i})">Remove</button></div>
+      ${showOrig?`<div class="msg-orig">From message: <b>${esc(it._msgName)}</b></div>`:""}
+      <label style="margin:0 0 6px;color:var(--mut);font-size:14px">Select product from list</label>
       <select id="psel${i}" onchange="onSelectCatalogProduct(${i},this.value)" style="margin-bottom:10px">
         <option value="">-- Choose from list (${CATALOG.length}) --</option>
         ${CATALOG.map(p=>`<option value="${esc(p.id)}"${pidVal===p.id?" selected":""}>${esc(p.name)} — ${tk(p.price)} (${p.stock} left)</option>`).join("")}
       </select>
-      <label style="margin:0 0 6px;color:var(--mut);font-size:14px">Or type product name or code</label>
+      <label style="margin:0 0 6px;color:var(--mut);font-size:14px">Or search product name or code</label>
       <div class="ac-wrap">
-        <input id="pname${i}" autocomplete="off" value="${esc(it.name)}" onfocus="showProductSuggestions(${i})" onblur="hideProductSuggestions(${i})" oninput="onTypeProductName(${i},this.value)" placeholder="Type product name or code…">
+        <input id="pname${i}" autocomplete="off" value="${esc(it.name)}" onfocus="showProductSuggestions(${i})" onblur="hideProductSuggestions(${i})" oninput="onTypeProductName(${i},this.value)" placeholder="Search or type product name…">
         <div class="ac-list" id="psug${i}" hidden></div>
       </div>
       <div id="pchips${i}">${altPrices.length?`<div class="price-chips">${altPrices.map(pr=>`<button type="button" class="price-chip${Number(it.price)===pr?" on":""}" onclick="setManualItemPrice(${i},${pr})">${tk(pr)}</button>`).join("")}</div>`:""}</div>
@@ -1594,18 +1735,50 @@ function manualItems(){
       <input id="pvar${i}" value="${esc(it.variant||"")}" oninput="O.items[${i}].variant=this.value;memoPreview()" placeholder="e.g. Yellow, Pink, Large">
       <div class="grid"><div><label>Qty</label><input id="pqty${i}" inputmode="numeric" value="${it.qty}" oninput="O.items[${i}].qty=num(this.value);calc()"></div>
       <div><label>Unit price</label><input id="pprice${i}" inputmode="numeric" value="${it.price}" oninput="O.items[${i}].price=num(this.value);calc()"></div>
-      <div><label>Subtotal</label><div class="sub" id="s${i}"></div></div></div></div>`;
+      <div><label>Subtotal</label><div class="sub${info.cls?" "+info.cls:""}" id="s${i}"></div></div></div></div>`;
   }).join("");
+  updateItemStatusUI();
 }
+function updateItemStatusUI(){
+  if(!O||!Array.isArray(O.items))return;
+  let cOk=0,cWarn=0,cBad=0;
+  O.items.forEach((it,i)=>{
+    const info=getItemMatchInfo(it);
+    if(info.state==="matched")cOk++;
+    else if(info.state==="unmatched")cWarn++;
+    else if(info.state==="oos")cBad++;
+    const pr=$("#pr"+i),sb=$("#stbadge"+i),sub=$("#s"+i);
+    if(pr)pr.className="pr"+(info.cls?" "+info.cls:"");
+    if(sb){sb.className="st-badge"+(info.cls?" "+info.cls:"");sb.textContent=info.label;sb.hidden=!info.label}
+    if(sub)sub.className="sub"+(info.cls?" "+info.cls:"");
+  });
+  const ms=$("#matchSummary");
+  if(ms){
+    const parts=[];
+    if(cOk)parts.push(`<span class="st-badge st-ok">${cOk} matched</span>`);
+    if(cWarn)parts.push(`<span class="st-badge st-warn">${cWarn} unmatched</span>`);
+    if(cBad)parts.push(`<span class="st-badge st-bad">${cBad} out of stock</span>`);
+    ms.innerHTML=parts.join("");
+    ms.hidden=!parts.length;
+  }
+}
+function manualItems(){renderOrderItems()}
 function onSelectCatalogProduct(i,pid){
   if(!O||!O.items[i])return;
-  if(!pid){O.items[i]._pid="";return}
+  if(!pid){
+    O.items[i]._pid="";
+    O.items[i]._manualPick=true;
+    renderOrderItems();
+    calc();
+    return;
+  }
   const p=CATALOG.find(x=>x.id===pid);
   if(!p)return;
   O.items[i]._pid=p.id;
+  O.items[i]._manualPick=true;
   O.items[i].name=p.name;
-  O.items[i].price=Number(p.price)||0;
-  manualItems();
+  if(O.mode!=="msg"||!(Number(O.items[i].price)>0))O.items[i].price=Number(p.price)||0;
+  renderOrderItems();
   calc();
 }
 function renderPriceChips(i,matched){
@@ -1616,11 +1789,12 @@ function renderPriceChips(i,matched){
 function onTypeProductName(i,val){
   if(!O||!O.items[i])return;
   O.items[i].name=val;
+  O.items[i]._manualPick=true;
   const hit=findCatalogProduct(val);
   if(hit){
     O.items[i]._pid=hit.id;
     O.items[i].name=hit.name;
-    O.items[i].price=Number(hit.price)||0;
+    if(O.mode!=="msg"||!(Number(O.items[i].price)>0))O.items[i].price=Number(hit.price)||0;
     const sel=$("#psel"+i),pr=$("#pprice"+i),nm=$("#pname"+i);
     if(sel)sel.value=hit.id;
     if(pr)pr.value=O.items[i].price;
@@ -1638,22 +1812,11 @@ function onTypeProductName(i,val){
 function setManualItemPrice(i,pr){
   if(!O||!O.items[i])return;
   O.items[i].price=Number(pr)||0;
-  manualItems();
+  renderOrderItems();
   calc();
 }
-function manualAddItem(){
-  if(!O||O.mode!=="manual")return;
-  O.items.push({name:"",variant:"",qty:1,price:0,_pid:""});
-  manualItems();
-  calc();
-}
-function manualRmItem(i){
-  if(!O||O.mode!=="manual")return;
-  if(O.items.length<=1){const e=$("#err");if(e)e.textContent="An order must keep at least 1 product line.";return}
-  O.items.splice(i,1);
-  manualItems();
-  calc();
-}
+function manualAddItem(){addItem()}
+function manualRmItem(i){rmItem(i)}
 
 /* ---------- new order review screen ---------- */
 function readMsg(){
@@ -1661,8 +1824,10 @@ function readMsg(){
   if(!t){$("#perr").textContent="Paste a message first.";return}
   const r=parseMsg(t);
   if(!r.items.length){$("#perr").textContent="No products found between \"Order Confirmed\" and \"Delivery details\".";return}
+  seedCatalogFromCache();
   O=Object.assign(r,{mode:"msg",date:today(),id:"",idPreview:"",idAuto:true,reqId:makeReqId("ord"),saveUncertain:false});O.advance=O.advance||0;
-  review();previewId();
+  autoMatchOrderItems(true);
+  review();previewId();ensureCatalog(false);
 }
 async function previewId(){
   const my=++pvSeq;
@@ -1687,7 +1852,10 @@ function review(){
     <label>Phone number</label><input inputmode="tel" value="${esc(O.phone)}" oninput="O.phone=this.value.trim()">
     <label>Second phone number (optional)</label><input inputmode="tel" value="${esc(O.phone2||"")}" oninput="O.phone2=this.value.trim()">
     <label>Full delivery address</label><textarea rows="3" id="addr" oninput="O.address=this.value;grow(this)">${esc(O.address)}</textarea></div>
-  <div class="card"><h3>Products</h3><div id="items" style="margin-top:14px"></div>
+  <div class="card"><h3>Products</h3>
+    <p class="hint" id="catStatus" style="margin-bottom:8px">${CATALOG.length?CATALOG.length+" active products loaded from Stock · Matched items show green, unmatched amber, out of stock red.":"Loading products from Stock…"}</p>
+    <div id="matchSummary" class="match-bar" hidden></div>
+    <div id="items" style="margin-top:8px"></div>
     <button class="btn" type="button" onclick="addItem()">+ Add product</button></div>
   <div class="card"><h3>Order summary</h3><p class="hint">Grand total = product subtotal − discount + delivery charge</p>
     <div class="sum m"><span>Product subtotal</span><span id="st"></span></div>
@@ -1706,17 +1874,17 @@ function review(){
   items();grow($("#addr"));calc();
 }
 function grow(t){t.style.height="auto";t.style.height=(t.scrollHeight+4)+"px"}
-function items(){
-  $("#items").innerHTML=O.items.map((it,i)=>`<div class="pr"><div class="h"><span>Product ${i+1}</span><button type="button" onclick="rmItem(${i})">Remove</button></div>
-    <input value="${esc(it.name)}" oninput="O.items[${i}].name=this.value" placeholder="Product name">
-    <label style="margin:10px 0 6px;color:var(--mut);font-size:14px">Variant (color / size — optional)</label>
-    <input value="${esc(it.variant||"")}" oninput="O.items[${i}].variant=this.value" placeholder="e.g. Yellow, Pink, Large">
-    <div class="grid"><div><label>Qty</label><input inputmode="numeric" value="${it.qty}" oninput="O.items[${i}].qty=num(this.value);calc()"></div>
-    <div><label>Unit price</label><input inputmode="numeric" value="${it.price}" oninput="O.items[${i}].price=num(this.value);calc()"></div>
-    <div><label>Subtotal</label><div class="sub" id="s${i}"></div></div></div></div>`).join("");
+function items(){renderOrderItems()}
+function addItem(){
+  if(!O)return;
+  O.items.push({name:"",variant:"",qty:1,price:0,_pid:""});
+  renderOrderItems();calc();
 }
-function addItem(){O.items.push({name:"",variant:"",qty:1,price:0});items();calc()}
-function rmItem(i){O.items.splice(i,1);items();calc()}
+function rmItem(i){
+  if(!O)return;
+  if(O.mode==="manual"&&O.items.length<=1){const e=$("#err");if(e)e.textContent="An order must keep at least 1 product line.";return}
+  O.items.splice(i,1);renderOrderItems();calc();
+}
 function totalsIssue(){
   const a=[];
   if(O.advance>O.total)a.push("The advance ("+tk(O.advance)+") is more than the grand total ("+tk(O.total)+"). COD will show 0.");
@@ -1729,6 +1897,7 @@ function totalsIssue(){
 }
 function calc(){
   O.items.forEach((it,i)=>{const e=$("#s"+i);if(e)e.textContent=tk(it.qty*it.price)});
+  updateItemStatusUI();
   O.sub=O.items.reduce((s,i)=>s+i.qty*i.price,0);
   O.total=O.sub-O.discount+O.delivery;
   O.advance=O.advance||0;

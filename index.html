@@ -10,9 +10,11 @@
 <meta property="og:description" content="Pozzo Toys Stock, Sale, Dashboard, Orders, and Dispatch manager.">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png?v=17">
-<link rel="apple-touch-icon" href="icon-192.png?v=17">
+<link rel="manifest" href="manifest.webmanifest?v=19">
+<link rel="icon" href="icon-192.png?v=19">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=19">
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <style>
 :root{--bg:#f4f7fa;--card:#ffffff;--hdr:#ffffff;--line:#dce4ec;--ink:#1c1b1f;--mut:#5f6368;--blue:#1f6fa8;--deep:#0f3f66;--soft:#f5fafe;--chip:#deeffb;--on-acc:#ffffff}
 html.dark{--bg:#0f141b;--card:#18212c;--hdr:#141c26;--line:#2b3848;--ink:#edf2f7;--mut:#9aa9ba;--blue:#4da3e3;--deep:#b8dcf8;--soft:#1e2936;--chip:#17344d;--on-acc:#0b1926}
@@ -80,7 +82,7 @@ iframe{display:block;width:100%;height:100%;border:0;background:var(--bg)}
 <script>try{var _p=JSON.parse(localStorage.getItem("pt_palette")||"null");if(_p&&/^(slate|obsidian|carbon|navy|forest|espresso|plum|steel)$/.test(_p.b||""))document.documentElement.classList.add("dark");else if(!_p&&localStorage.getItem("pt_theme")==="dark")document.documentElement.classList.add("dark")}catch(e){}</script>
 <header>
   <button id="themeBtn" class="theme-btn" type="button" onclick="openThemeModal()" aria-label="Customize theme palette"><span class="theme-dots"><i id="thDot1"></i><i id="thDot2"></i><i id="thDot3"></i></span><span>Theme</span></button>
-  <img alt="Pozzo Toys" src="icon-192.png?v=17">
+  <img alt="Pozzo Toys" src="logo.png?v=19">
   <nav aria-label="Primary pages">
     <button id="t0" type="button">Stock</button>
     <button id="t1" type="button">Sale</button>
@@ -190,13 +192,19 @@ window.addEventListener("popstate",handleHashOrPop);
 window.addEventListener("message",e=>{
   const d=e&&e.data;
   if(!d||typeof d!=="object")return;
-  if(d.type==="pozzo:stock-dirty"){
+  if(d.type==="pozzo:dash-loaded"){
+    scheduleWarm(60,false,"stock");
+  }else if(d.type==="pozzo:stock-loaded"){
+    scheduleWarm(60,false,"dash");
+  }else if(d.type==="pozzo:stock-dirty"){
+    try{if(typeof localStorage!=="undefined"){localStorage.setItem("pt_stock_dirty",String(Date.now()));localStorage.setItem("pt_dash_dirty",String(Date.now()))}}catch(err){}
     dashDirty=true;dispDirty=true;
     const f0=document.getElementById("f0");
     if(e.source!==(f0&&f0.contentWindow)){
       stockDirty=true;
       if(d.tab)stockPendingTab=d.tab;
       if(cur===0){const t=stockPendingTab;stockDirty=false;stockPendingTab="";postTo(0,{type:"pozzo:refresh-stock",tab:t})}
+      else{scheduleWarm(450,true)}
     }
     const f4=document.getElementById("f4");
     if(e.source!==(f4&&f4.contentWindow)&&f4&&f4.getAttribute("src")){dispDirty=false;postTo(4,{type:"pozzo:refresh-dispatch"})}
@@ -212,10 +220,12 @@ window.addEventListener("message",e=>{
       postTo(0,{type:"pozzo:refresh-stock",tab:"issues"});
     }
   }else if(d.type==="pozzo:order-dirty"){
+    try{if(typeof localStorage!=="undefined"){localStorage.setItem("pt_dash_dirty",String(Date.now()));localStorage.setItem("pt_stock_dirty",String(Date.now()))}}catch(err){}
     dashDirty=true;ordersDirty=true;dispDirty=true;
     const f1=document.getElementById("f1");
     if(e.source!==(f1&&f1.contentWindow))postTo(1,d);
     if(cur===2){dashDirty=false;postTo(2,{type:"pozzo:refresh-dashboard"})}
+    else{scheduleWarm(450,true)}
     const f3=document.getElementById("f3");
     if(e.source!==(f3&&f3.contentWindow)&&f3&&f3.getAttribute("src")){ordersDirty=false;postTo(3,{type:"pozzo:refresh-orders"})}
     else if(cur===3){ordersDirty=false;postTo(3,{type:"pozzo:refresh-orders"})}
@@ -410,33 +420,114 @@ window.addEventListener("load",()=>{
   try{applyPaletteTheme(readSavedPalette(),false)}catch(e){}
 });
 try{if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})}catch(e){}
-(function warmStockCache(){
+const WARM_FRESH_MS=300000;
+let _warmTimer=null;
+function warmMonthBounds(){
+  const now=new Date(),pad=n=>String(n).padStart(2,"0");
+  const y=now.getFullYear(),m=now.getMonth()+1;
+  const end=new Date(y,m,0);
+  const f=y+"-"+pad(m)+"-01",t=y+"-"+pad(m)+"-"+pad(end.getDate());
+  const td=y+"-"+pad(m)+"-"+pad(now.getDate());
+  return {from:f,to:t,today:td,key:f+"_"+t+"_"};
+}
+function isCacheFresh(key,dirtyKey){
   try{
-    if(cur===0||typeof fetch!=="function"||typeof localStorage==="undefined")return;
-    const wt=setTimeout(async()=>{
+    if(typeof localStorage==="undefined")return true;
+    const raw=localStorage.getItem(key);
+    if(!raw)return false;
+    const p=JSON.parse(raw);
+    if(!p||!p.data||typeof p.ts!=="number")return false;
+    const dirtyTs=dirtyKey?(Number(localStorage.getItem(dirtyKey)||0)||0):0;
+    if(dirtyTs>p.ts)return false;
+    return (Date.now()-p.ts)<WARM_FRESH_MS;
+  }catch(e){return false}
+}
+async function warmStockCache(forceFresh){
+  try{
+    if(typeof fetch!=="function"||typeof localStorage==="undefined")return;
+    if(window.__pozzoStockReq)return window.__pozzoStockReq;
+    const c=JSON.parse(localStorage.getItem("pt_cfg")||"{}");
+    if(!c||!c.url||!c.key)return;
+    if(!forceFresh&&isCacheFresh("pt_stock_cache","pt_stock_dirty"))return;
+    const mb=warmMonthBounds();
+    const dirtyTs=Number(localStorage.getItem("pt_stock_dirty")||0)||0;
+    const req=(async()=>{
       try{
-        if(cur===0)return;
-        const c=JSON.parse(localStorage.getItem("pt_cfg")||"{}");
-        if(!c||!c.url||!c.key)return;
-        const raw=localStorage.getItem("pt_stock_cache");
-        if(raw){
-          const p=JSON.parse(raw);
-          if(p&&p.data&&typeof p.ts==="number"&&Date.now()-p.ts<90000)return;
-        }
-        const now=new Date(),pad=n=>String(n).padStart(2,"0");
-        const td=now.getFullYear()+"-"+pad(now.getMonth()+1)+"-"+pad(now.getDate());
-        const r=await fetch(c.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:c.key,action:"stockload",fresh:false,today:td})});
+        const r=await fetch(c.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:c.key,action:"stockload",fresh:!!(forceFresh||dirtyTs),today:mb.today})});
         const j=await r.json();
         if(j&&j.ok){
           const s=JSON.stringify({ts:Date.now(),data:j});
-          try{localStorage.setItem("pt_stock_cache",s)}catch(e){}
+          try{
+            localStorage.setItem("pt_stock_cache",s);
+            localStorage.removeItem("pt_stock_dirty");
+            if(Array.isArray(j.products)){
+              const c=j.counts||{},live=j.products.filter(p=>!p.archived),lowItems=[],outItems=[];
+              let vs=0,lu=0,lc=0,ls=0,orc=0,ous=0;
+              live.forEach(p=>{const st=Number(p.stock||0),co=Number(p.cost||0),pr=Number(p.price||0),lo=Number(p.low||0);vs+=Math.max(0,st)*pr;if(st<=0){const rq=Math.max(1,lo||1),rc=Math.round(rq*co);orc+=rc;ous+=pr;outItems.push({id:p.id,name:p.name,stock:st,low:lo,cost:co,price:pr,restockQty:rq,restockCost:rc,valueSale:0})}else if(st<=lo){const vc=Math.round(st*co),vsl=Math.round(st*pr);lu+=st;lc+=vc;ls+=vsl;lowItems.push({id:p.id,name:p.name,stock:st,low:lo,cost:co,price:pr,valueCost:vc,valueSale:vsl})}});
+              localStorage.setItem("pt_stock_preview",JSON.stringify({ts:Date.now(),today:mb.today,stock:{totalItems:c.activeCount||live.length,totalUnits:c.units||0,valueCost:c.value||0,valueSale:typeof c.valueSale==="number"?c.valueSale:Math.round(vs),lowCount:lowItems.length,lowUnits:lu,lowCostValue:Math.round(lc),lowSaleValue:Math.round(ls),lowItems:lowItems,outCount:outItems.length,outRestockCost:Math.round(orc),outUnitSaleValue:Math.round(ous),outItems:outItems,issues:c.issues||0,tocheck:c.tocheck||0},predictiveAlerts:j.predictiveAlerts||[],fastRunners:j.fastRunners||[]}));
+            }
+          }catch(e){}
           try{sessionStorage.setItem("pt_stock_cache",s)}catch(e){}
+          postTo(0,{type:"pozzo:stock-warmed",data:j});
         }
-      }catch(e){}
-    },1200);
-    if(wt&&typeof wt.unref==="function")wt.unref();
+        return j;
+      }catch(e){return null}
+      finally{if(window.__pozzoStockReq===req)window.__pozzoStockReq=null}
+    })();
+    window.__pozzoStockReq=req;
+    return req;
   }catch(e){}
-})();
+}
+async function warmDashCache(forceFresh){
+  try{
+    if(typeof fetch!=="function"||typeof localStorage==="undefined")return;
+    const mb=warmMonthBounds();
+    if(window.__pozzoDashReq&&window.__pozzoDashKey===mb.key)return window.__pozzoDashReq;
+    const c=JSON.parse(localStorage.getItem("pt_cfg")||"{}");
+    if(!c||!c.url||!c.key)return;
+    if(!forceFresh&&isCacheFresh("pt_dash_"+mb.key,"pt_dash_dirty"))return;
+    const dirtyTs=Number(localStorage.getItem("pt_dash_dirty")||0)||0;
+    window.__pozzoDashKey=mb.key;
+    const req=(async()=>{
+      try{
+        const r=await fetch(c.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:c.key,action:"dashboard",from:mb.from,to:mb.to,range:"",today:mb.today,fresh:!!(forceFresh||dirtyTs)})});
+        const j=await r.json();
+        if(j&&j.ok){
+          const s=JSON.stringify({ts:Date.now(),data:j});
+          try{
+            localStorage.setItem("pt_dash_"+mb.key,s);
+            localStorage.setItem("pt_dash_last_month",s);
+            localStorage.removeItem("pt_dash_dirty");
+            if(j.stock){
+              localStorage.setItem("pt_stock_preview",JSON.stringify({ts:Date.now(),today:mb.today,stock:j.stock,predictiveAlerts:j.predictiveAlerts||[],fastRunners:j.fastRunners||[]}));
+            }
+          }catch(e){}
+          try{sessionStorage.setItem("pt_dash_"+mb.key,s)}catch(e){}
+          postTo(2,{type:"pozzo:dash-warmed",data:j});
+        }
+        return j;
+      }catch(e){return null}
+      finally{if(window.__pozzoDashReq===req){window.__pozzoDashReq=null;window.__pozzoDashKey=""}}
+    })();
+    window.__pozzoDashReq=req;
+    return req;
+  }catch(e){}
+}
+function scheduleWarm(delay,forceFresh,target){
+  try{
+    if(typeof fetch!=="function"||typeof localStorage==="undefined")return;
+    if(_warmTimer)clearTimeout(_warmTimer);
+    _warmTimer=setTimeout(async()=>{
+      _warmTimer=null;
+      if(target==="stock"){await warmStockCache(forceFresh);return}
+      if(target==="dash"){await warmDashCache(forceFresh);return}
+      if(cur!==0)await warmStockCache(forceFresh);
+      if(cur!==2)await warmDashCache(forceFresh);
+    },delay||350);
+    if(_warmTimer&&typeof _warmTimer.unref==="function")_warmTimer.unref();
+  }catch(e){}
+}
+scheduleWarm(900,false);
 </script>
 </body>
 </html>

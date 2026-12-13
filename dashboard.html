@@ -6,9 +6,11 @@
 <meta name="theme-color" content="#2b4f48">
 <title>Pozzo Manager – Dashboard</title>
 <meta name="description" content="Pozzo Toys Dashboard: stock value at cost and sale, low and out of stock alerts, period sales, purchases, gross profit, expenses, and net profit.">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png?v=17">
-<link rel="apple-touch-icon" href="icon-192.png?v=17">
+<link rel="manifest" href="manifest.webmanifest?v=19">
+<link rel="icon" href="icon-192.png?v=19">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=19">
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <style>
 :root{--bg:#f4f7fa;--card:#ffffff;--hdr:#ffffff;--sub:#f5fafe;--in:#ffffff;--line:#dce4ec;--ink:#1c1b1f;--mut:#5f6368;--grn:#1f6fa8;--bd:#deeffb;--bad:#a8431f;--badbg:#f6e4dc;--amb:#8a5a14;--ambbg:#f6ece0;--blue:#1f6fa8;--deep:#0f3f66;--on-acc:#ffffff;--ptr-r:#cde5f7}
 html.dark{color-scheme:dark;--bg:#0f141b;--card:#18212c;--hdr:#141c26;--sub:#1e2936;--in:#121923;--line:#2b3848;--ink:#edf2f7;--mut:#9aa9ba;--grn:#4da3e3;--bd:#17344d;--bad:#f28b75;--badbg:#3b1d19;--amb:#f0b865;--ambbg:#362916;--blue:#4da3e3;--deep:#b8dcf8;--on-acc:#0b1926;--ptr-r:#214563}
@@ -254,7 +256,7 @@ html.dark .flash{border-color:#28557d}
 <body>
 <script>if(window.self!==window.top)document.documentElement.classList.add("embed");try{var _p=JSON.parse(localStorage.getItem("pt_palette")||"null");if(_p&&/^(slate|obsidian|carbon|navy|forest|espresso|plum|steel)$/.test(_p.b||""))document.documentElement.classList.add("dark");else if(!_p&&localStorage.getItem("pt_theme")==="dark")document.documentElement.classList.add("dark")}catch(e){}</script>
 <div id="ptr" class="ptr" aria-live="polite"><span class="ptr-ic" aria-hidden="true">&#8595;</span><span class="ptr-tx">Pull down to refresh</span></div>
-<header><button id="themeBtn" class="theme-btn" type="button" onclick="openThemeModal()" aria-label="Customize theme palette"><span class="theme-dots"><i id="thDot1"></i><i id="thDot2"></i><i id="thDot3"></i></span><span>Theme</span></button><img src="icon-192.png?v=17" alt="Pozzo Toys"><h1>Pozzo Manager</h1></header>
+<header><button id="themeBtn" class="theme-btn" type="button" onclick="openThemeModal()" aria-label="Customize theme palette"><span class="theme-dots"><i id="thDot1"></i><i id="thDot2"></i><i id="thDot3"></i></span><span>Theme</span></button><img src="logo.png?v=19" alt="Pozzo Toys"><h1>Pozzo Manager</h1></header>
 <main id="app"></main>
 <div id="modal" class="modal" hidden onclick="if(event.target===this)closeModal()"></div>
 <div id="themeModal" class="th-modal" hidden onclick="if(event.target===this)closeThemeModal()"></div>
@@ -389,7 +391,12 @@ function allCategories(){
 
 const DASH_CACHE_PREFIX="pt_dash_";
 const DASH_LAST_PREFIX="pt_dash_last_";
+const DASH_DIRTY_KEY="pt_dash_dirty";
+const DASH_FRESH_MS=300000;
 const STOCK_PREVIEW_KEY="pt_stock_preview";
+function getDashDirtyTs(){try{return Number((typeof localStorage!=="undefined"&&localStorage.getItem(DASH_DIRTY_KEY))||0)||0}catch(e){return 0}}
+function markDashDirty(){try{if(typeof localStorage!=="undefined")localStorage.setItem(DASH_DIRTY_KEY,String(Date.now()))}catch(e){}}
+function clearDashDirty(){try{if(typeof localStorage!=="undefined")localStorage.removeItem(DASH_DIRTY_KEY)}catch(e){}}
 function getCachedDash(key){
   try{
     const raw=(typeof localStorage!=="undefined"&&localStorage.getItem(DASH_CACHE_PREFIX+key))||(typeof sessionStorage!=="undefined"&&sessionStorage.getItem(DASH_CACHE_PREFIX+key));
@@ -465,6 +472,7 @@ function setCachedDash(key,data,mode){
   const s=JSON.stringify({ts:Date.now(),data:data});
   try{if(typeof localStorage!=="undefined"){localStorage.setItem(DASH_CACHE_PREFIX+key,s);if(mode)localStorage.setItem(DASH_LAST_PREFIX+mode,s)}}catch(e){}
   try{if(typeof sessionStorage!=="undefined")sessionStorage.setItem(DASH_CACHE_PREFIX+key,s)}catch(e){}
+  clearDashDirty();
   try{
     if(data&&data.stock&&typeof localStorage!=="undefined"){
       let prevFast=[];
@@ -484,6 +492,7 @@ function clearDashCache(){
     if(typeof localStorage!=="undefined"){
       Object.keys(localStorage).forEach(k=>{if(k.startsWith(DASH_CACHE_PREFIX)||k.startsWith(DASH_LAST_PREFIX))localStorage.removeItem(k)});
       localStorage.removeItem(STOCK_PREVIEW_KEY);
+      localStorage.removeItem(DASH_DIRTY_KEY);
     }
   }catch(e){}
   try{
@@ -502,28 +511,45 @@ async function loadDashboard(fresh){
   const cacheKey=r.from+"_"+r.to+"_"+(r.range||"");
   const mode=state.rangeMode;
   const cached=getCachedDash(cacheKey);
+  const dirty=(cached&&cached.ts)?(getDashDirtyTs()>cached.ts):false;
 
-  // Instant render from exact client cache if available
+  // Instant render from exact client cache if available (never wipe screen if cached!)
   if(cached&&cached.data){
     state.data=cached.data;
     state.loading=false;
     state.error="";
     render();
-    if(!fresh&&(Date.now()-cached.ts<90000))return;
+    if(!fresh&&!dirty&&(Date.now()-cached.ts<DASH_FRESH_MS)){
+      try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:"pozzo:dash-loaded"},"*")}catch(e){}
+      return;
+    }
   }else{
-    const stale=!fresh?getLastDash(mode):null;
-    state.data=(stale&&stale.data)?stale.data:null;
+    const stale=getLastDash(mode);
+    if(stale&&stale.data){
+      state.data=stale.data;
+    }else if(!fresh){
+      state.data=null;
+    }
     state.loading=true;state.error="";
     render();
   }
 
+  const reqKey=cacheKey+(fresh||dirty?":f":"");
   // Deduplicate overlapping requests for the same range key
-  if(_dashFetchPromise&&_dashFetchKey===cacheKey)return _dashFetchPromise;
-  _dashFetchKey=cacheKey;
+  if(_dashFetchPromise&&_dashFetchKey===reqKey)return _dashFetchPromise;
+  _dashFetchKey=reqKey;
   const p=(async()=>{
     try{
-      const j=await api({action:"dashboard",from:r.from,to:r.to,range:r.range||"",today:today(),fresh:!!fresh});
-      if(_dashFetchKey!==cacheKey)return;
+      let j=null;
+      try{
+        if(!fresh&&!dirty&&mode==="month"&&window.parent&&window.parent!==window&&window.parent.__pozzoDashReq&&window.parent.__pozzoDashKey===cacheKey){
+          j=await window.parent.__pozzoDashReq;
+        }
+      }catch(e){}
+      if(!j||!j.ok){
+        j=await api({action:"dashboard",from:r.from,to:r.to,range:r.range||"",today:today(),fresh:!!(fresh||dirty)});
+      }
+      if(_dashFetchKey!==reqKey)return;
       state.loading=false;
       if(!j.ok){
         if(!state.data){state.error=j.error||"Could not load dashboard data"}
@@ -537,6 +563,7 @@ async function loadDashboard(fresh){
         if(customOnly.length)saveLocalCats(customOnly);
       }
       render();
+      try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:"pozzo:dash-loaded"},"*")}catch(e){}
     }finally{
       if(_dashFetchPromise===p)_dashFetchPromise=null;
     }
@@ -1163,8 +1190,17 @@ function openBackupModal(){
 
 
 window.addEventListener("message",e=>{
-  if(e&&e.data&&(e.data.type==="pozzo:refresh-dashboard"||e.data.type==="pozzo:order-dirty"||e.data.type==="pozzo:stock-dirty")){
-    clearDashCache();
+  const d=e&&e.data;
+  if(!d)return;
+  if(d.type==="pozzo:dash-warmed"&&d.data&&d.data.ok&&state.rangeMode==="month"){
+    const r=activeDates(),cacheKey=r.from+"_"+r.to+"_"+(r.range||"");
+    state.data=d.data;state.loading=false;state.error="";
+    setCachedDash(cacheKey,d.data,"month");
+    render();
+    return;
+  }
+  if(d.type==="pozzo:refresh-dashboard"||d.type==="pozzo:order-dirty"||d.type==="pozzo:stock-dirty"){
+    markDashDirty();
     loadDashboard(true);
   }
 });

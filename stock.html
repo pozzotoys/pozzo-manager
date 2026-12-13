@@ -6,9 +6,11 @@
 <meta name="theme-color" content="#2b4f48">
 <title>Pozzo Manager – Stock</title>
 <meta name="description" content="Pozzo Toys Stock inventory, purchases, return condition inspection, and stock issues.">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png?v=17">
-<link rel="apple-touch-icon" href="icon-192.png?v=17">
+<link rel="manifest" href="manifest.webmanifest?v=19">
+<link rel="icon" href="icon-192.png?v=19">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=19">
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <style>
 :root{--bg:#f4f7fa;--card:#ffffff;--hdr:#ffffff;--sub:#f5fafe;--in:#ffffff;--line:#dce4ec;--ink:#1c1b1f;--mut:#5f6368;--grn:#1f6fa8;--bd:#deeffb;--bad:#a8431f;--amb:#8a5a14;--blu:#1f6fa8;--deep:#0f3f66;--on-acc:#ffffff;--ptr-r:#cde5f7}
 html.dark{color-scheme:dark;--bg:#0f141b;--card:#18212c;--hdr:#141c26;--sub:#1e2936;--in:#121923;--line:#2b3848;--ink:#edf2f7;--mut:#9aa9ba;--grn:#4da3e3;--bd:#17344d;--bad:#f28b75;--amb:#f0b865;--blu:#4da3e3;--deep:#b8dcf8;--on-acc:#0b1926;--ptr-r:#214563}
@@ -184,7 +186,7 @@ html.dark .simwarn{background:#362916;color:#f3c87c}
 <body>
 <script>if(window.self!==window.top)document.documentElement.classList.add("embed");try{var _p=JSON.parse(localStorage.getItem("pt_palette")||"null");if(_p&&/^(slate|obsidian|carbon|navy|forest|espresso|plum|steel)$/.test(_p.b||""))document.documentElement.classList.add("dark");else if(!_p&&localStorage.getItem("pt_theme")==="dark")document.documentElement.classList.add("dark")}catch(e){}</script>
 <div id="ptr" class="ptr" aria-live="polite"><span class="ptr-ic" aria-hidden="true">&#8595;</span><span class="ptr-tx">Pull down to refresh</span></div>
-<header><button id="themeBtn" class="theme-btn" type="button" onclick="openThemeModal()" aria-label="Customize theme palette"><span class="theme-dots"><i id="thDot1"></i><i id="thDot2"></i><i id="thDot3"></i></span><span>Theme</span></button><img src="icon-192.png?v=17" alt="Pozzo Toys"><h1>Pozzo Stock</h1></header>
+<header><button id="themeBtn" class="theme-btn" type="button" onclick="openThemeModal()" aria-label="Customize theme palette"><span class="theme-dots"><i id="thDot1"></i><i id="thDot2"></i><i id="thDot3"></i></span><span>Theme</span></button><img src="logo.png?v=19" alt="Pozzo Toys"><h1>Pozzo Stock</h1></header>
 <main id="app"></main>
 <div class="bar" id="bar"><button class="btn p" onclick="ui.newPurchase()">+ New purchase</button><button class="btn" onclick="ui.more()">More</button></div>
 <div id="modal" class="modal" hidden></div>
@@ -274,6 +276,11 @@ const ui={};
 
 const STOCK_CACHE_KEY="pt_stock_cache";
 const STOCK_PREVIEW_KEY="pt_stock_preview";
+const STOCK_DIRTY_KEY="pt_stock_dirty";
+const STOCK_FRESH_MS=300000;
+function getStockDirtyTs(){try{return Number(localStorage.getItem(STOCK_DIRTY_KEY)||0)||0}catch(e){return 0}}
+function markStockDirty(){try{localStorage.setItem(STOCK_DIRTY_KEY,String(Date.now()))}catch(e){}}
+function clearStockDirty(){try{localStorage.removeItem(STOCK_DIRTY_KEY)}catch(e){}}
 function getCachedStock(){
   try{
     const raw=localStorage.getItem(STOCK_CACHE_KEY)||sessionStorage.getItem(STOCK_CACHE_KEY);
@@ -342,24 +349,69 @@ function seedPreviewIntoState(pv){
   };
   return true;
 }
+function savePreviewFromStock(j){
+  try{
+    if(!j||!Array.isArray(j.products))return;
+    const c=j.counts||{};
+    const live=j.products.filter(p=>!p.archived);
+    let valueSale=0,lowUnits=0,lowCost=0,lowSale=0,outRestock=0,outUnitSale=0;
+    const lowItems=[],outItems=[];
+    live.forEach(p=>{
+      const st=Number(p.stock||0),cost=Number(p.cost||0),price=Number(p.price||0),low=Number(p.low||0);
+      valueSale+=Math.max(0,st)*price;
+      if(st<=0){
+        const rq=Math.max(1,low||1),rc=Math.round(rq*cost);
+        outRestock+=rc;outUnitSale+=price;
+        outItems.push({id:p.id,name:p.name,stock:st,low:low,cost:cost,price:price,restockQty:rq,restockCost:rc,valueSale:0});
+      }else if(st<=low){
+        const vc=Math.round(st*cost),vs=Math.round(st*price);
+        lowUnits+=st;lowCost+=vc;lowSale+=vs;
+        lowItems.push({id:p.id,name:p.name,stock:st,low:low,cost:cost,price:price,valueCost:vc,valueSale:vs});
+      }
+    });
+    localStorage.setItem(STOCK_PREVIEW_KEY,JSON.stringify({
+      ts:Date.now(),
+      today:today(),
+      stock:{
+        totalItems:c.activeCount||live.length,
+        totalUnits:c.units||0,
+        valueCost:c.value||0,
+        valueSale:typeof c.valueSale==="number"?c.valueSale:Math.round(valueSale),
+        lowCount:lowItems.length,lowUnits:lowUnits,lowCostValue:Math.round(lowCost),lowSaleValue:Math.round(lowSale),lowItems:lowItems,
+        outCount:outItems.length,outRestockCost:Math.round(outRestock),outUnitSaleValue:Math.round(outUnitSale),outItems:outItems,
+        issues:c.issues||0,tocheck:c.tocheck||0
+      },
+      predictiveAlerts:Array.isArray(j.predictiveAlerts)?j.predictiveAlerts:[],
+      fastRunners:Array.isArray(j.fastRunners)?j.fastRunners:[]
+    }));
+  }catch(e){}
+}
 function setCachedStock(data){
   const s=JSON.stringify({ts:Date.now(),data:data});
   try{localStorage.setItem(STOCK_CACHE_KEY,s)}catch(e){}
   try{sessionStorage.setItem(STOCK_CACHE_KEY,s)}catch(e){}
+  clearStockDirty();
+  savePreviewFromStock(data);
 }
 function clearStockCache(){
-  try{localStorage.removeItem(STOCK_CACHE_KEY)}catch(e){}
+  try{localStorage.removeItem(STOCK_CACHE_KEY);localStorage.removeItem(STOCK_DIRTY_KEY)}catch(e){}
   try{sessionStorage.removeItem(STOCK_CACHE_KEY)}catch(e){}
 }
 
 window.addEventListener("message",e=>{
   const d=e&&e.data;
   if(!d||typeof d!=="object")return;
+  if(d.type==="pozzo:stock-warmed"&&d.data&&d.data.ok){
+    loadErr="";S=d.data;CHK=d.data.tocheck||[];ISS=d.data.issues||[];RRET=d.data.resolvedReturns||[];
+    setCachedStock(d.data);LOADING=false;
+    render();
+    return;
+  }
   if(d.type==="pozzo:refresh-stock"||d.type==="pozzo:stock-dirty"){
     if(d.tab)tab=d.tab;
     if(d.filter)fl=d.filter;
     view="main";openId=null;HIST={};
-    clearStockCache();
+    markStockDirty();
     load(true);
   }
 });
@@ -368,20 +420,32 @@ let LOADING=false;
 async function load(fresh){
   const cached=getCachedStock();
   const hasRealData=S.products.length&&!S._previewOnly;
-  if(!fresh&&cached&&cached.data&&!hasRealData){
+  const dirty=(cached&&cached.ts)?(getStockDirtyTs()>cached.ts):false;
+  if(cached&&cached.data&&!hasRealData){
     const j=cached.data;
     loadErr="";S=j;CHK=j.tocheck||[];ISS=j.issues||[];RRET=j.resolvedReturns||[];
     render();
-    if(Date.now()-cached.ts<90000)return;
+    if(!fresh&&!dirty&&(Date.now()-cached.ts<STOCK_FRESH_MS)){
+      try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:"pozzo:stock-loaded"},"*")}catch(e){}
+      return;
+    }
   }else if(!hasRealData&&view==="main"){
     seedPreviewIntoState(getStockPreview());
     LOADING=true;
     render();
   }
-  if(LOADING&&hasRealData)return;
+  if(LOADING&&hasRealData&&!fresh&&!dirty)return;
   LOADING=true;
   try{
-    const j=await api({action:"stockload",fresh:!!fresh,today:today()});
+    let j=null;
+    try{
+      if(!fresh&&!dirty&&window.parent&&window.parent!==window&&window.parent.__pozzoStockReq){
+        j=await window.parent.__pozzoStockReq;
+      }
+    }catch(e){}
+    if(!j||!j.ok){
+      j=await api({action:"stockload",fresh:!!(fresh||dirty),today:today()});
+    }
     if(!j.ok){
       if(!hasRealData&&!S._previewOnly){loadErr=errText(j.error)}
       else if(!j.ok&&S._previewOnly){loadErr=errText(j.error)}
@@ -393,6 +457,7 @@ async function load(fresh){
     setCachedStock(j);
     LOADING=false;
     render();
+    try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:"pozzo:stock-loaded"},"*")}catch(e){}
   }finally{
     if(LOADING){LOADING=false;if(view==="main")render()}
   }
