@@ -126,6 +126,13 @@ html.dark .tag.warn{background:#7c2d12;color:#fdba74}
 html.dark .tag.bad{background:#7f1d1d;color:#fca5a5}
 .parcel-box{margin-top:12px;padding:12px;border-radius:16px;border:1px solid var(--line);background:var(--sub)}
 .parcel-box .hint{margin:0 0 10px;font-size:13.5px}
+.var-row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
+.var-btn{padding:6px 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--in);color:var(--ink);font:inherit;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:background-color .12s ease,border-color .12s ease}
+.var-btn:hover,.var-btn:focus-visible{border-color:var(--grn);outline:none}
+.var-btn.on{background:var(--grn);border-color:var(--grn);color:var(--on-acc)}
+.var-btn.oos{border-color:#e08677;color:var(--bad)}
+.var-btn.on.oos{background:var(--bad);border-color:var(--bad);color:#fff}
+.var-btn small{opacity:.82;font-weight:600;font-size:11.5px}
 
 .skel{height:64px;border-radius:16px;background:linear-gradient(90deg,var(--sub) 25%,var(--line) 50%,var(--sub) 75%);background-size:200% 100%;animation:skPulse 1.2s ease-in-out infinite}
 @keyframes skPulse{0%{background-position:200% 0}100%{background-position:-200% 0}}
@@ -223,7 +230,7 @@ html.dark .warn.bad{border-color:#69322b;color:#f59b87}
 </div>
 <div id="themeModal" class="th-modal" hidden onclick="if(event.target===this)closeThemeModal()"></div>
 <script>
-const VER="v10";
+const VER="v12";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
 const tk=n=>"৳ "+Math.round(Number(n)||0).toLocaleString("en-US");
@@ -415,6 +422,105 @@ function removeLocalOrder(id){
 }
 
 let DETAIL=null,EDIT=null,RSTATE=null,MEMO=null,LOGO=null;
+let CATALOG=[],CATALOG_TS=0,CATALOG_LOADING=false;
+function setCatalogProducts(list){
+  CATALOG=(Array.isArray(list)?list:[])
+    .filter(p=>p&&!p.archived&&p.name)
+    .map(p=>({
+      id:String(p.id||""),
+      name:String(p.name||"").trim(),
+      price:Number(p.price)||0,
+      stock:Number(p.stock)||0,
+      aliases:String(p.aliases||""),
+      variants:Array.isArray(p.variants)?p.variants.map(v=>String(v||"").trim()).filter(Boolean):[],
+      variantStock:(p.variantStock&&typeof p.variantStock==="object")?p.variantStock:{}
+    }));
+}
+function seedCatalogFromCache(){
+  try{
+    const raw=localStorage.getItem("pt_stock_cache")||sessionStorage.getItem("pt_stock_cache");
+    if(!raw)return false;
+    const p=JSON.parse(raw);
+    if(p&&p.data&&Array.isArray(p.data.products)){
+      setCatalogProducts(p.data.products);
+      CATALOG_TS=Number(p.ts)||Date.now();
+      return true;
+    }
+  }catch(e){}
+  return false;
+}
+seedCatalogFromCache();
+async function ensureCatalog(force){
+  if(!force&&CATALOG.length&&Date.now()-CATALOG_TS<180000)return;
+  if(CATALOG_LOADING)return;
+  const c=cfg();if(!c.url||!c.key)return;
+  CATALOG_LOADING=true;
+  try{
+    const j=await api({action:"stockload",fresh:false,today:today()});
+    if(j&&j.ok&&Array.isArray(j.products)){
+      setCatalogProducts(j.products);
+      CATALOG_TS=Date.now();
+      try{
+        const s=JSON.stringify({ts:CATALOG_TS,data:j});
+        localStorage.setItem("pt_stock_cache",s);
+        try{sessionStorage.setItem("pt_stock_cache",s)}catch(e){}
+      }catch(e){}
+      if(DETAIL&&DETAIL.order&&!EDIT&&!RSTATE){
+        renderOrderDetail();
+      }else if(EDIT){
+        EDIT.items.forEach((it,i)=>{const b=$("#edvbtns"+i);if(b)b.innerHTML=edVarBtnsHtml(i,it)});
+      }
+    }
+  }finally{CATALOG_LOADING=false}
+}
+function findCatalogProduct(val){
+  const q=String(val||"").trim().toLowerCase();
+  if(!q)return null;
+  let hit=CATALOG.find(p=>p.name.toLowerCase()===q||p.id.toLowerCase()===q);
+  if(hit)return hit;
+  return CATALOG.find(p=>p.aliases&&p.aliases.split(/[,;|]/).some(a=>a.trim().toLowerCase()===q))||null;
+}
+function variantEntriesForProduct(p){
+  const list=[],seen={};
+  if(!p)return list;
+  const vs=Array.isArray(p.variants)?p.variants:[];
+  const map=(p.variantStock&&typeof p.variantStock==="object")?p.variantStock:{};
+  vs.forEach(v=>{
+    const s=String(v||"").trim();
+    if(!s)return;
+    const k=s.toLowerCase();
+    if(seen[k])return;
+    seen[k]=true;
+    let bal=0;
+    Object.keys(map).forEach(mk=>{if(mk.toLowerCase()===k)bal+=Number(map[mk])||0});
+    list.push({name:s,stock:bal});
+  });
+  Object.keys(map).forEach(mk=>{
+    const s=String(mk||"").trim();
+    if(!s)return;
+    const k=s.toLowerCase();
+    if(seen[k])return;
+    seen[k]=true;
+    list.push({name:s,stock:Number(map[mk])||0});
+  });
+  return list;
+}
+const jsArg=s=>esc(String(s==null?"":s).replace(/\\/g,"\\\\").replace(/'/g,"\\'"));
+function variantPlaceholderForProduct(p){
+  if(!p)return "Variant (optional)";
+  const vent=variantEntriesForProduct(p);
+  if(vent.length)return "Pick or type "+p.name+" ("+p.id+") variant ("+vent.slice(0,3).map(e=>e.name).join(", ")+")";
+  return "Variant for "+p.name+" ("+p.id+") — optional";
+}
+function variantButtonsHtml(entries,curVar,onclickBuilder,showClear,clearOnClick){
+  if(!entries||!entries.length)return "";
+  const cur=String(curVar||"").trim().toLowerCase();
+  return `<div class="var-row">${entries.map(e=>{
+    const on=cur===e.name.toLowerCase();
+    const oos=e.stock<=0;
+    return `<button type="button" class="var-btn${on?" on":""}${oos?" oos":""}" onclick="${onclickBuilder(e.name)}">${esc(e.name)} <small>(${e.stock})</small></button>`;
+  }).join("")}${showClear&&cur?`<button type="button" class="var-btn" onclick="${clearOnClick()}">Clear</button>`:""}</div>`;
+}
 function backToOrdersList(){
   DETAIL=null;EDIT=null;RSTATE=null;MEMO=null;resetBar();
   try{if(typeof window!=="undefined"&&window.scrollTo)window.scrollTo(0,0)}catch(e){}
@@ -427,6 +533,7 @@ async function openOrderSummary(id){
 async function loadOrderDetail(rawId,flashNote){
   const id=normalizeOrderId(rawId);
   if(!id)return;
+  seedCatalogFromCache();
   EDIT=null;RSTATE=null;MEMO=null;resetBar();
   const app=$("#app");
   if(app&&(!DETAIL||!DETAIL.order||DETAIL.order.id!==id)){
@@ -458,6 +565,7 @@ async function loadOrderDetail(rawId,flashNote){
     resolvedReturnIssues:j.resolvedReturnIssues||[]
   };
   renderOrderDetail(flashNote||"");
+  ensureCatalog(false);
 }
 function renderOrderDetail(flashNote){
   if(!DETAIL||!DETAIL.order){backToOrdersList();return}
@@ -469,6 +577,7 @@ function renderOrderDetail(flashNote){
   const keptTotal=(o.items||[]).reduce((s,it)=>s+(Number(it.qty)||0),0);
   const canCancel=o.status==="Active"&&keptTotal>0;
   const canReturn=o.status!=="Cancelled"&&keptTotal>0;
+  const allowQuickVar=o.status!=="Cancelled"&&o.status!=="Returned";
 
   $("#app").innerHTML=`<div class="top">
     <div><small>Order details</small><h2>${esc(o.id)}</h2></div>
@@ -492,7 +601,14 @@ function renderOrderDetail(flashNote){
   </div>
 
   <div class="card"><h3>Products</h3>
-    ${(o.items||[]).map(it=>`<div class="pr">
+    ${(o.items||[]).map((it,idx)=>{
+      const sp=splitItemVariant(it.displayName||it.name||"");
+      const baseName=it.displayName||sp.name||"";
+      const curVar=String(it.variant||sp.variant||"").trim();
+      const matched=findCatalogProduct(baseName);
+      const vent=matched?variantEntriesForProduct(matched):[];
+      const showBtns=allowQuickVar&&(Number(it.qty)||0)>0&&vent.length>0;
+      return `<div class="pr">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
         <div>
           <div style="font-weight:600;font-size:17px">${esc(it.name)}${it.returned>0?`<span class="tag warn">Returned: ${it.returned}</span>`:""}</div>
@@ -500,7 +616,9 @@ function renderOrderDetail(flashNote){
         </div>
         <div style="font-weight:700;font-size:18px;font-family:Georgia,serif">${tk(it.qty*it.price)}</div>
       </div>
-    </div>`).join("")}
+      ${showBtns?`<div style="margin-top:8px"><div class="hint" style="font-size:12px;margin:0 0 4px">Tap variant to update order &amp; stock:</div>${variantButtonsHtml(vent,curVar,(vn)=>`quickSetOrderVariant(${idx},'${esc(vn)}')`,!!curVar,()=>`quickSetOrderVariant(${idx},'')`)}</div>`:""}
+    </div>`;
+    }).join("")}
   </div>
 
   <div class="card"><h3>Order calculations</h3>
@@ -536,13 +654,53 @@ function renderOrderDetail(flashNote){
   <p class="ver">Pozzo Manager · Orders ${VER}</p>`;
 }
 
+async function quickSetOrderVariant(idx,varName){
+  if(!DETAIL||!DETAIL.order)return;
+  const o=DETAIL.order;
+  const tgt=(o.items||[])[idx];
+  if(!tgt)return;
+  const sp=splitItemVariant(tgt.displayName||tgt.name||"");
+  const curVar=String(tgt.variant||sp.variant||"").trim();
+  const nextVar=String(varName||"").trim();
+  if(curVar.toLowerCase()===nextVar.toLowerCase()&&curVar===nextVar)return;
+  const errEl=$("#derr");if(errEl)errEl.textContent="";
+  const newItems=(o.items||[]).map((it,k)=>{
+    const s2=splitItemVariant(it.displayName||it.name||"");
+    const base=s2.name||it.displayName||it.name;
+    const vr=k===idx?nextVar:String(it.variant||s2.variant||"").trim();
+    return{
+      name:fullItemName({name:base,variant:vr}),
+      qty:Number(it.qty)||0,
+      price:Number(it.price)||0,
+      returned:Number(it.returned)||0
+    };
+  });
+  const payload={
+    id:o.id,date:o.date,name:o.name,phone:o.phone,phone2:o.phone2||"",address:o.address,
+    status:o.status||"Active",exported:o.exported||"",packed:!!o.packed,
+    discount:Number(o.discount)||0,delivery:Number(o.delivery)||0,advance:Number(o.advance)||0,
+    sellerDelivery:Number(o.sellerDelivery)||0,returnNote:o.returnNote||"",message:o.message||"",
+    items:newItems
+  };
+  const j=await api({action:"updateorder",origId:o.id,reqId:makeReqId("var"),today:today(),order:payload});
+  if(!j.ok){if(errEl)errEl.textContent="Could not update variant: "+errText(j.error);return}
+  syncLocalOrder(j.order,o.id);
+  postOrderDirty(j.id);
+  postStockDirty("");
+  CATALOG_TS=0;
+  DETAIL={order:j.order,openReturnIssues:DETAIL.openReturnIssues||[],resolvedReturnIssues:DETAIL.resolvedReturnIssues||[]};
+  const note="Updated variant to "+(nextVar||"no variant")+"."+(j.stockNote?" "+j.stockNote:"");
+  renderOrderDetail(note);
+  ensureCatalog(true);
+}
 function openEditOrderScreen(){
   if(!DETAIL||!DETAIL.order)return;
+  seedCatalogFromCache();
   const o=DETAIL.order;
   const items=(o.items||[]).map(it=>{
     const sp=splitItemVariant(it.displayName||it.name||"");
     return{
-      name:it.displayName||sp.name,
+      name:sp.name||it.displayName||"",
       variant:it.variant||sp.variant,
       qty:Number(it.qty)||0,
       price:Number(it.price)||0,
@@ -571,6 +729,7 @@ function openEditOrderScreen(){
     items:items.length?items:[{name:"",variant:"",qty:1,price:0,returned:0}]
   };
   renderEditOrderScreen();
+  ensureCatalog(false);
 }
 function renderEditOrderScreen(){
   if(!EDIT){renderOrderDetail();return}
@@ -631,15 +790,45 @@ function renderEditOrderScreen(){
   if(edMsg)grow(edMsg);
   edCalc();
 }
+function edVarBtnsHtml(i,it){
+  const matched=findCatalogProduct(it&&it.name);
+  const vent=matched?variantEntriesForProduct(matched):[];
+  if(!vent.length)return "";
+  const cur=String(it.variant||"").trim();
+  const btns=variantButtonsHtml(vent,cur,(vn)=>`edPickVariant(${i},'${jsArg(vn)}')`,false);
+  return !cur?`<div class="hint" style="font-size:12px;margin:0 0 4px">Select for <b>${esc(matched.name)}</b> (${esc(matched.id)}):</div>${btns}`:btns;
+}
+function edPickVariant(i,vName){
+  if(!EDIT||!EDIT.items[i])return;
+  EDIT.items[i].variant=String(vName||"");
+  const inp=$("#edvar"+i);if(inp)inp.value=EDIT.items[i].variant;
+  const box=$("#edvbtns"+i);if(box)box.innerHTML=edVarBtnsHtml(i,EDIT.items[i]);
+}
+function onEditItemNameInput(i,val){
+  if(!EDIT||!EDIT.items[i])return;
+  EDIT.items[i].name=val;
+  const matched=findCatalogProduct(val);
+  const box=$("#edvbtns"+i);if(box)box.innerHTML=edVarBtnsHtml(i,EDIT.items[i]);
+  const inp=$("#edvar"+i);if(inp)inp.placeholder=variantPlaceholderForProduct(matched);
+}
+function onEditItemVarInput(i,val){
+  if(!EDIT||!EDIT.items[i])return;
+  EDIT.items[i].variant=val;
+  const box=$("#edvbtns"+i);if(box)box.innerHTML=edVarBtnsHtml(i,EDIT.items[i]);
+}
 function edItems(){
   if(!EDIT)return;
-  $("#ed_items").innerHTML=EDIT.items.map((it,i)=>`<div class="pr"><div class="h"><span>Product ${i+1}${it.returned>0?" · Returned: "+it.returned:""}</span><button type="button" onclick="edRmItem(${i})">Remove</button></div>
-    <input value="${esc(it.name)}" oninput="EDIT.items[${i}].name=this.value" placeholder="Product name">
-    <label style="margin:10px 0 6px;color:var(--mut);font-size:14px">Variant (color / size — optional)</label>
-    <input value="${esc(it.variant||"")}" oninput="EDIT.items[${i}].variant=this.value" placeholder="e.g. Yellow, Pink, Large">
+  $("#ed_items").innerHTML=EDIT.items.map((it,i)=>{
+    const matched=findCatalogProduct(it&&it.name);
+    return `<div class="pr"><div class="h"><span>Product ${i+1}${it.returned>0?" · Returned: "+it.returned:""}</span><button type="button" onclick="edRmItem(${i})">Remove</button></div>
+    <input value="${esc(it.name)}" oninput="onEditItemNameInput(${i},this.value)" placeholder="Product name or ID">
+    <label style="margin:10px 0 6px;color:var(--mut);font-size:14px">Variant (for this product — optional)</label>
+    <div id="edvbtns${i}">${edVarBtnsHtml(i,it)}</div>
+    <input id="edvar${i}" value="${esc(it.variant||"")}" oninput="onEditItemVarInput(${i},this.value)" placeholder="${esc(variantPlaceholderForProduct(matched))}">
     <div class="grid"><div><label>Qty</label><input inputmode="numeric" value="${it.qty}" oninput="EDIT.items[${i}].qty=num(this.value);edCalc()"></div>
     <div><label>Unit price</label><input inputmode="numeric" value="${it.price}" oninput="EDIT.items[${i}].price=num(this.value);edCalc()"></div>
-    <div><label>Subtotal</label><div class="sub" id="eds${i}"></div></div></div></div>`).join("");
+    <div><label>Subtotal</label><div class="sub" id="eds${i}"></div></div></div></div>`;
+  }).join("");
 }
 function edAddItem(){if(!EDIT)return;EDIT.items.push({name:"",variant:"",qty:1,price:0,returned:0});edItems();edCalc()}
 function edRmItem(i){

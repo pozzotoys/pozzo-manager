@@ -140,6 +140,16 @@ html.dark .modal{background:rgba(5,10,16,.72)}
 .price-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .price-chip{padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--in);color:var(--deep);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
 .price-chip.on{background:var(--bd);border-color:var(--grn);color:var(--grn)}
+.var-row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
+.var-suggest{margin:6px 0 8px;padding:10px 11px;border-radius:14px;border:1.5px dashed var(--grn);background:var(--bd)}
+.var-suggest-hdr{font-size:12.5px;font-weight:700;color:var(--deep);margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+.var-suggest .var-row{margin:0}
+.var-btn{padding:6px 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--in);color:var(--ink);font:inherit;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:background-color .12s ease,border-color .12s ease}
+.var-btn:hover,.var-btn:focus-visible{border-color:var(--grn);outline:none}
+.var-btn.on{background:var(--grn);border-color:var(--grn);color:var(--on-acc)}
+.var-btn.oos{border-color:#e08677;color:var(--bad)}
+.var-btn.on.oos{background:var(--bad);border-color:var(--bad);color:#fff}
+.var-btn small{opacity:.82;font-weight:600;font-size:11.5px}
 .ac-wrap{position:relative}
 .ac-list{margin-top:6px;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:0 8px 24px rgba(15,30,45,.12);max-height:220px;overflow-y:auto}
 html.dark .ac-list{box-shadow:0 10px 26px rgba(0,0,0,.45)}
@@ -201,7 +211,7 @@ html.dark .ac-list{box-shadow:0 10px 26px rgba(0,0,0,.45)}
 <div id="themeModal" class="th-modal" hidden onclick="if(event.target===this)closeThemeModal()"></div>
 
 <script>
-const VER="v10";
+const VER="v12";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
 const num=v=>{const n=parseFloat(String(v).replace(/,/g,""));return isNaN(n)?0:n};
@@ -688,6 +698,7 @@ function home(){
 async function loadOrderDetail(rawId, flashNote){
   const id=normalizeOrderId(rawId);
   if(!id)return;
+  seedCatalogFromCache();
   const rmsg=$("#rmsg");
   if(rmsg)rmsg.textContent="Opening "+id+"…";
   const j=await callScript({action:"getorder",id:id,today:today()});
@@ -704,6 +715,7 @@ async function loadOrderDetail(rawId, flashNote){
   };
   syncLocalOrder(j.order);
   renderOrderDetail(flashNote||"");
+  ensureCatalog(false);
 }
 
 function renderOrderDetail(flashNote){
@@ -715,6 +727,7 @@ function renderOrderDetail(flashNote){
   const keptTotal=o.items.reduce((s,it)=>s+(Number(it.qty)||0),0);
   const canCancel=o.status==="Active"&&keptTotal>0;
   const canReturn=o.status!=="Cancelled"&&keptTotal>0;
+  const allowQuickVar=o.status!=="Cancelled"&&o.status!=="Returned";
 
   $("#app").innerHTML=`<div class="top"><div><small>Order details</small><h2>${esc(o.id)}</h2></div><span class="${statusBadgeClass(o.status)}">${esc(o.status||"Active")}</span></div>
   ${flashNote?`<div class="ok">${esc(flashNote)}</div>`:""}
@@ -732,7 +745,14 @@ function renderOrderDetail(flashNote){
   </div>
 
   <div class="card"><h3>Products</h3>
-    ${o.items.map(it=>`<div class="pr">
+    ${o.items.map((it,idx)=>{
+      const sp=splitItemVariant(it.displayName||it.name||"");
+      const baseName=it.displayName||sp.name||"";
+      const curVar=String(it.variant||sp.variant||"").trim();
+      const matched=findCatalogProduct(baseName);
+      const vent=matched?variantEntriesForProduct(matched):[];
+      const showBtns=allowQuickVar&&(Number(it.qty)||0)>0&&vent.length>0;
+      return `<div class="pr">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
         <div>
           <div style="font-weight:600;font-size:17px">${esc(it.name)}${it.returned>0?`<span class="tag warn">Returned: ${it.returned}</span>`:""}</div>
@@ -740,7 +760,9 @@ function renderOrderDetail(flashNote){
         </div>
         <div style="font-weight:700;font-size:18px;font-family:Georgia,serif">${tk(it.qty*it.price)}</div>
       </div>
-    </div>`).join("")}
+      ${showBtns?`<div style="margin-top:8px"><div class="hint" style="font-size:12px;margin:0 0 4px">Tap variant to update order &amp; stock:</div>${variantButtonsHtml(vent,curVar,(vn)=>`quickSetOrderVariant(${idx},'${esc(vn)}')`,!!curVar,()=>`quickSetOrderVariant(${idx},'')`)}</div>`:""}
+    </div>`;
+    }).join("")}
   </div>
 
   <div class="card"><h3>Order calculations</h3>
@@ -776,13 +798,53 @@ function renderOrderDetail(flashNote){
 }
 
 /* ---------- edit saved order window ---------- */
+async function quickSetOrderVariant(idx,varName){
+  if(!DETAIL||!DETAIL.order)return;
+  const o=DETAIL.order;
+  const tgt=(o.items||[])[idx];
+  if(!tgt)return;
+  const sp=splitItemVariant(tgt.displayName||tgt.name||"");
+  const curVar=String(tgt.variant||sp.variant||"").trim();
+  const nextVar=String(varName||"").trim();
+  if(curVar.toLowerCase()===nextVar.toLowerCase()&&curVar===nextVar)return;
+  const errEl=$("#derr");if(errEl)errEl.textContent="";
+  const newItems=(o.items||[]).map((it,k)=>{
+    const s2=splitItemVariant(it.displayName||it.name||"");
+    const base=s2.name||it.displayName||it.name;
+    const vr=k===idx?nextVar:String(it.variant||s2.variant||"").trim();
+    return {
+      name:fullItemName({name:base,variant:vr}),
+      qty:Number(it.qty)||0,
+      price:Number(it.price)||0,
+      returned:Number(it.returned)||0
+    };
+  });
+  const payload={
+    id:o.id,date:o.date,name:o.name,phone:o.phone,phone2:o.phone2||"",address:o.address,
+    status:o.status||"Active",exported:o.exported||"",packed:!!o.packed,
+    discount:Number(o.discount)||0,delivery:Number(o.delivery)||0,advance:Number(o.advance)||0,
+    sellerDelivery:Number(o.sellerDelivery)||0,returnNote:o.returnNote||"",message:o.message||"",
+    items:newItems
+  };
+  const j=await callScript({action:"updateorder",origId:o.id,reqId:makeReqId("var"),today:today(),order:payload});
+  if(!j.ok){if(errEl)errEl.textContent="Could not update variant: "+errText(j.error);return}
+  syncLocalOrder(j.order,o.id);
+  postOrderDirty(j.id);
+  postStockDirty("");
+  CATALOG_TS=0;
+  DETAIL={order:j.order,openReturnIssues:DETAIL.openReturnIssues||[],resolvedReturnIssues:DETAIL.resolvedReturnIssues||[]};
+  const note="Updated variant to "+(nextVar||"no variant")+"."+(j.stockNote?" "+j.stockNote:"");
+  renderOrderDetail(note);
+  ensureCatalog(true);
+}
 function openEditOrderScreen(){
   if(!DETAIL||!DETAIL.order)return;
+  seedCatalogFromCache();
   const o=DETAIL.order;
   const items=(o.items||[]).map(it=>{
     const sp=splitItemVariant(it.displayName||it.name||"");
     return {
-      name:it.displayName||sp.name,
+      name:sp.name||it.displayName||"",
       variant:it.variant||sp.variant,
       qty:Number(it.qty)||0,
       price:Number(it.price)||0,
@@ -811,6 +873,7 @@ function openEditOrderScreen(){
     items:items.length?items:[{name:"",variant:"",qty:1,price:0,returned:0}]
   };
   renderEditOrderScreen();
+  ensureCatalog(false);
 }
 
 function renderEditOrderScreen(){
@@ -891,15 +954,48 @@ function onEditDateChange(val){
   }
 }
 
+function edVarBtnsHtml(i,it){
+  const matched=findCatalogProduct(it&&it.name);
+  const sug=matched?variantSuggestionsForProduct(matched):[];
+  if(!sug.length)return "";
+  const cur=String(it.variant||"").trim();
+  const btns=variantButtonsHtml(sug,cur,(vn)=>`edPickVariant(${i},'${jsArg(vn)}')`,false);
+  if(!cur){
+    return `<div class="var-suggest"><div class="var-suggest-hdr">No variant entered · Suggested for ${esc(matched.name)} (${esc(matched.id)}):</div>${btns}</div>`;
+  }
+  return btns;
+}
+function edPickVariant(i,vName){
+  if(!EDIT||!EDIT.items[i])return;
+  EDIT.items[i].variant=String(vName||"");
+  const inp=$("#edvar"+i);if(inp)inp.value=EDIT.items[i].variant;
+  const box=$("#edvbtns"+i);if(box)box.innerHTML=edVarBtnsHtml(i,EDIT.items[i]);
+}
+function onEditItemNameInput(i,val){
+  if(!EDIT||!EDIT.items[i])return;
+  EDIT.items[i].name=val;
+  const matched=findCatalogProduct(val);
+  const box=$("#edvbtns"+i);if(box)box.innerHTML=edVarBtnsHtml(i,EDIT.items[i]);
+  const inp=$("#edvar"+i);if(inp)inp.placeholder=variantPlaceholderForProduct(matched);
+}
+function onEditItemVarInput(i,val){
+  if(!EDIT||!EDIT.items[i])return;
+  EDIT.items[i].variant=val;
+  const box=$("#edvbtns"+i);if(box)box.innerHTML=edVarBtnsHtml(i,EDIT.items[i]);
+}
 function edItems(){
   if(!EDIT)return;
-  $("#ed_items").innerHTML=EDIT.items.map((it,i)=>`<div class="pr"><div class="h"><span>Product ${i+1}${it.returned>0?" · Returned: "+it.returned:""}</span><button type="button" onclick="edRmItem(${i})">Remove</button></div>
-    <input value="${esc(it.name)}" oninput="EDIT.items[${i}].name=this.value" placeholder="Product name">
-    <label style="margin:10px 0 6px;color:var(--mut);font-size:14px">Variant (color / size — optional)</label>
-    <input value="${esc(it.variant||"")}" oninput="EDIT.items[${i}].variant=this.value" placeholder="e.g. Yellow, Pink, Large">
+  $("#ed_items").innerHTML=EDIT.items.map((it,i)=>{
+    const matched=findCatalogProduct(it&&it.name);
+    return `<div class="pr"><div class="h"><span>Product ${i+1}${it.returned>0?" · Returned: "+it.returned:""}</span><button type="button" onclick="edRmItem(${i})">Remove</button></div>
+    <input value="${esc(it.name)}" oninput="onEditItemNameInput(${i},this.value)" placeholder="Product name or ID">
+    <label style="margin:10px 0 6px;color:var(--mut);font-size:14px">Variant (for this product — optional)</label>
+    <div id="edvbtns${i}">${edVarBtnsHtml(i,it)}</div>
+    <input id="edvar${i}" value="${esc(it.variant||"")}" oninput="onEditItemVarInput(${i},this.value)" placeholder="${esc(variantPlaceholderForProduct(matched))}">
     <div class="grid"><div><label>Qty</label><input inputmode="numeric" value="${it.qty}" oninput="EDIT.items[${i}].qty=num(this.value);edCalc()"></div>
     <div><label>Unit price</label><input inputmode="numeric" value="${it.price}" oninput="EDIT.items[${i}].price=num(this.value);edCalc()"></div>
-    <div><label>Subtotal</label><div class="sub" id="eds${i}"></div></div></div></div>`).join("");
+    <div><label>Subtotal</label><div class="sub" id="eds${i}"></div></div></div></div>`;
+  }).join("");
 }
 function edAddItem(){if(!EDIT)return;EDIT.items.push({name:"",variant:"",qty:1,price:0,returned:0});edItems();edCalc()}
 function edRmItem(i){
@@ -1332,7 +1428,7 @@ async function submitReturnOrder(){
 
 /* ---------- catalog & manual order entry ---------- */
 let CATALOG=[],CATALOG_TS=0,CATALOG_LOADING=false;
-function setCatalogProducts(list){
+function setCatalogProducts(list,ts){
   CATALOG=(Array.isArray(list)?list:[])
     .filter(p=>p&&!p.archived&&p.name)
     .map(p=>({
@@ -1341,9 +1437,94 @@ function setCatalogProducts(list){
       price:Number(p.price)||0,
       prices:Array.isArray(p.prices)&&p.prices.length?p.prices.map(Number).filter(x=>!isNaN(x)&&x>=0):[Number(p.price)||0],
       stock:Number(p.stock)||0,
-      aliases:String(p.aliases||"")
+      aliases:String(p.aliases||""),
+      variants:Array.isArray(p.variants)?p.variants.map(v=>String(v||"").trim()).filter(Boolean):[],
+      variantStock:(p.variantStock&&typeof p.variantStock==="object")?p.variantStock:{}
     }))
     .sort((a,b)=>a.name.localeCompare(b.name));
+  CATALOG_TS=ts!=null?(Number(ts)||0):Date.now();
+}
+function variantEntriesForProduct(p){
+  const list=[],seen={};
+  if(!p)return list;
+  const vs=Array.isArray(p.variants)?p.variants:[];
+  const map=(p.variantStock&&typeof p.variantStock==="object")?p.variantStock:{};
+  vs.forEach(v=>{
+    const s=String(v||"").trim();
+    if(!s)return;
+    const k=s.toLowerCase();
+    if(seen[k])return;
+    seen[k]=true;
+    let bal=0;
+    Object.keys(map).forEach(mk=>{if(mk.toLowerCase()===k)bal+=Number(map[mk])||0});
+    list.push({name:s,stock:bal});
+  });
+  Object.keys(map).forEach(mk=>{
+    const s=String(mk||"").trim();
+    if(!s)return;
+    const k=s.toLowerCase();
+    if(seen[k])return;
+    seen[k]=true;
+    list.push({name:s,stock:Number(map[mk])||0});
+  });
+  return list;
+}
+function normalizeVariantForProduct(p,rawVar){
+  const v=String(rawVar||"").trim();
+  if(!v||!p)return v;
+  const ent=variantEntriesForProduct(p);
+  const hit=ent.find(e=>e.name.toLowerCase()===v.toLowerCase());
+  return hit?hit.name:v;
+}
+function variantStockBalance(p,rawVar){
+  const v=String(rawVar||"").trim().toLowerCase();
+  if(!v||!p)return null;
+  const ent=variantEntriesForProduct(p);
+  const hit=ent.find(e=>e.name.toLowerCase()===v);
+  return hit?hit.stock:null;
+}
+const jsArg=s=>esc(String(s==null?"":s).replace(/\\/g,"\\\\").replace(/'/g,"\\'"));
+function variantSuggestionsForProduct(p){
+  if(!p)return [];
+  const vent=variantEntriesForProduct(p);
+  if(vent.length)return vent;
+  // Fallback: only variants previously saved on this exact product (by name or ID) in past device orders
+  const out=[],seen={};
+  const pidL=String(p.id||"").trim().toLowerCase(),pnmL=String(p.name||"").trim().toLowerCase();
+  const als=p.aliases?String(p.aliases).split(/[,;|]/).map(a=>a.trim().toLowerCase()).filter(Boolean):[];
+  const list=Array.isArray(orders)?orders:[];
+  for(let k=list.length-1;k>=0;k--){
+    const ord=list[k];
+    if(!ord||!Array.isArray(ord.items))continue;
+    for(const it of ord.items){
+      const sp=splitItemVariant(it&&it.name||"");
+      const v=String((it&&it.variant)||sp.variant||"").trim();
+      if(!v)continue;
+      const bn=String(sp.name||"").trim().toLowerCase();
+      if(!bn)continue;
+      if(bn===pnmL||(pidL&&bn===pidL)||als.includes(bn)){
+        const vk=v.toLowerCase();
+        if(!seen[vk]){seen[vk]=true;out.push({name:v,stock:null})}
+      }
+    }
+  }
+  return out;
+}
+function variantPlaceholderForProduct(p){
+  if(!p)return "Variant (optional)";
+  const sug=variantSuggestionsForProduct(p);
+  if(sug.length)return "Pick or type "+p.name+" ("+p.id+") variant ("+sug.slice(0,3).map(e=>e.name).join(", ")+")";
+  return "Variant for "+p.name+" ("+p.id+") — optional";
+}
+function variantButtonsHtml(entries,curVar,onclickBuilder,showClear,clearOnClick){
+  if(!entries||!entries.length)return "";
+  const cur=String(curVar||"").trim().toLowerCase();
+  return `<div class="var-row">${entries.map(e=>{
+    const on=cur===e.name.toLowerCase();
+    const hasStock=typeof e.stock==="number"&&!isNaN(e.stock);
+    const oos=hasStock&&e.stock<=0;
+    return `<button type="button" class="var-btn${on?" on":""}${oos?" oos":""}" onclick="${onclickBuilder(e.name)}">${esc(e.name)}${hasStock?` <small>(${e.stock})</small>`:""}</button>`;
+  }).join("")}${showClear&&cur?`<button type="button" class="var-btn" onclick="${clearOnClick()}">Clear</button>`:""}</div>`;
 }
 function seedCatalogFromCache(){
   try{
@@ -1351,8 +1532,9 @@ function seedCatalogFromCache(){
     if(!raw)return false;
     const p=JSON.parse(raw);
     if(p&&p.data&&Array.isArray(p.data.products)){
-      setCatalogProducts(p.data.products);
-      CATALOG_TS=Number(p.ts)||Date.now();
+      const cachedTs=Number(p.ts)||0;
+      if(CATALOG.length&&cachedTs<=CATALOG_TS)return false;
+      setCatalogProducts(p.data.products,cachedTs||Date.now());
       return true;
     }
   }catch(e){}
@@ -1388,6 +1570,10 @@ async function ensureCatalog(force){
         }
         const cs=$("#catStatus");
         if(cs)cs.textContent=CATALOG.length+" active products loaded from Stock";
+      }else if(DETAIL&&DETAIL.order&&!EDIT&&!RSTATE){
+        renderOrderDetail();
+      }else if(EDIT){
+        EDIT.items.forEach((it,i)=>{const b=$("#edvbtns"+i);if(b)b.innerHTML=edVarBtnsHtml(i,it)});
       }
     }
   }finally{CATALOG_LOADING=false}
@@ -1476,11 +1662,15 @@ function autoMatchOrderItems(overwriteExisting){
     if(it._msgName===undefined)it._msgName=String(it.name||"").trim();
     if(it._manualPick&&!overwriteExisting)return;
     const cur=it._pid?CATALOG.find(p=>p.id===it._pid):null;
-    if(cur&&!overwriteExisting)return;
+    if(cur&&!overwriteExisting){
+      if(it.variant)it.variant=normalizeVariantForProduct(cur,it.variant);
+      return;
+    }
     const hit=matchCatalogForItem(it);
     if(hit){
       it._pid=hit.id;
       it.name=hit.name;
+      if(it.variant)it.variant=normalizeVariantForProduct(hit,it.variant);
       if(!(Number(it.price)>0))it.price=Number(hit.price)||0;
     }else if(!cur){
       it._pid="";
@@ -1506,6 +1696,18 @@ function getItemMatchInfo(it){
   }
   if(qty>matched.stock){
     return {state:"oos",cls:"st-bad",label:"Short stock ("+matched.stock+" left)",matched};
+  }
+  const vRaw=String(it&&it.variant||"").trim();
+  if(vRaw){
+    const vb=variantStockBalance(matched,vRaw);
+    const vn=normalizeVariantForProduct(matched,vRaw);
+    if(vb!==null){
+      if(vb<=0)return {state:"oos",cls:"st-bad",label:vn+": Out of stock (0 left)",matched};
+      if(qty>vb)return {state:"oos",cls:"st-bad",label:vn+": Short stock ("+vb+" left)",matched};
+      return {state:"matched",cls:"st-ok",label:"Matched · "+vn+": "+vb+" left",matched};
+    }
+  }else if(variantSuggestionsForProduct(matched).length){
+    return {state:"matched",cls:"st-ok",label:"Matched · "+matched.stock+" left · Pick variant",matched};
   }
   return {state:"matched",cls:"st-ok",label:"Matched · "+matched.stock+" left",matched};
 }
@@ -1709,6 +1911,35 @@ function renderManualOrder(){
   const addr=$("#addr");if(addr)grow(addr);
   calc();
 }
+function orderItemVarBtnsHtml(i,matched,curVar){
+  const sug=matched?variantSuggestionsForProduct(matched):[];
+  if(!sug.length)return "";
+  const cur=String(curVar||"").trim();
+  const curL=cur.toLowerCase();
+  const filt=(cur&&!sug.some(e=>e.name.toLowerCase()===curL))?sug.filter(e=>e.name.toLowerCase().includes(curL)):[];
+  const list=filt.length?filt:sug;
+  const btns=variantButtonsHtml(list,cur,(vn)=>`pickOrderVariant(${i},'${jsArg(vn)}')`,false);
+  if(!cur){
+    return `<div class="var-suggest"><div class="var-suggest-hdr"><span>No variant entered · Pick for <b>${esc(matched.name)}</b> <small>(${esc(matched.id)})</small></span></div>${btns}</div>`;
+  }
+  return `<div style="font-size:12px;color:var(--mut);margin:2px 0 4px">Variants for <b>${esc(matched.name)}</b> (${esc(matched.id)}):</div>${btns}`;
+}
+function pickOrderVariant(i,vName){
+  if(!O||!O.items[i])return;
+  O.items[i].variant=String(vName||"");
+  const pv=$("#pvar"+i);if(pv)pv.value=O.items[i].variant;
+  const matched=getItemMatchInfo(O.items[i]).matched;
+  const vb=$("#pvarbtns"+i);if(vb)vb.innerHTML=orderItemVarBtnsHtml(i,matched,O.items[i].variant);
+  calc();
+}
+function onOrderVariantInput(i,val){
+  if(!O||!O.items[i])return;
+  O.items[i].variant=val;
+  const matched=getItemMatchInfo(O.items[i]).matched;
+  const vb=$("#pvarbtns"+i);if(vb)vb.innerHTML=orderItemVarBtnsHtml(i,matched,val);
+  updateItemStatusUI();
+  memoPreview();
+}
 function renderOrderItems(){
   if(!O||!Array.isArray(O.items))return;
   const el=$("#items");if(!el)return;
@@ -1727,12 +1958,13 @@ function renderOrderItems(){
       </select>
       <label style="margin:0 0 6px;color:var(--mut);font-size:14px">Or search product name or code</label>
       <div class="ac-wrap">
-        <input id="pname${i}" autocomplete="off" value="${esc(it.name)}" onfocus="showProductSuggestions(${i})" onblur="hideProductSuggestions(${i})" oninput="onTypeProductName(${i},this.value)" placeholder="Search or type product name…">
+        <input id="pname${i}" autocomplete="off" value="${esc(it.name)}" onfocus="showProductSuggestions(${i})" onblur="hideProductSuggestions(${i})" oninput="onTypeProductName(${i},this.value)" placeholder="Search or type product name or ID…">
         <div class="ac-list" id="psug${i}" hidden></div>
       </div>
       <div id="pchips${i}">${altPrices.length?`<div class="price-chips">${altPrices.map(pr=>`<button type="button" class="price-chip${Number(it.price)===pr?" on":""}" onclick="setManualItemPrice(${i},${pr})">${tk(pr)}</button>`).join("")}</div>`:""}</div>
-      <label style="margin:10px 0 6px;color:var(--mut);font-size:14px">Variant (color / size — optional)</label>
-      <input id="pvar${i}" value="${esc(it.variant||"")}" oninput="O.items[${i}].variant=this.value;memoPreview()" placeholder="e.g. Yellow, Pink, Large">
+      <label style="margin:10px 0 6px;color:var(--mut);font-size:14px">Variant (for this product — optional)</label>
+      <div id="pvarbtns${i}">${orderItemVarBtnsHtml(i,matched,it.variant||"")}</div>
+      <input id="pvar${i}" value="${esc(it.variant||"")}" oninput="onOrderVariantInput(${i},this.value)" placeholder="${esc(variantPlaceholderForProduct(matched))}">
       <div class="grid"><div><label>Qty</label><input id="pqty${i}" inputmode="numeric" value="${it.qty}" oninput="O.items[${i}].qty=num(this.value);calc()"></div>
       <div><label>Unit price</label><input id="pprice${i}" inputmode="numeric" value="${it.price}" oninput="O.items[${i}].price=num(this.value);calc()"></div>
       <div><label>Subtotal</label><div class="sub${info.cls?" "+info.cls:""}" id="s${i}"></div></div></div></div>`;
@@ -1795,16 +2027,21 @@ function onTypeProductName(i,val){
     O.items[i]._pid=hit.id;
     O.items[i].name=hit.name;
     if(O.mode!=="msg"||!(Number(O.items[i].price)>0))O.items[i].price=Number(hit.price)||0;
-    const sel=$("#psel"+i),pr=$("#pprice"+i),nm=$("#pname"+i);
+    const sel=$("#psel"+i),pr=$("#pprice"+i),nm=$("#pname"+i),pv=$("#pvar"+i);
     if(sel)sel.value=hit.id;
     if(pr)pr.value=O.items[i].price;
     if(nm&&val.trim().toLowerCase()!==hit.name.toLowerCase())nm.value=hit.name;
+    if(pv)pv.placeholder=variantPlaceholderForProduct(hit);
     renderPriceChips(i,hit);
+    const vb=$("#pvarbtns"+i);if(vb)vb.innerHTML=orderItemVarBtnsHtml(i,hit,O.items[i].variant||"");
     renderProductSuggestions(i,O.items[i].name);
   }else{
     O.items[i]._pid="";
-    const sel=$("#psel"+i);if(sel)sel.value="";
+    const sel=$("#psel"+i),pv=$("#pvar"+i);
+    if(sel)sel.value="";
+    if(pv)pv.placeholder=variantPlaceholderForProduct(null);
     renderPriceChips(i,null);
+    const vb=$("#pvarbtns"+i);if(vb)vb.innerHTML="";
     renderProductSuggestions(i,val);
   }
   calc();

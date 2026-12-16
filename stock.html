@@ -81,6 +81,21 @@ html.dark .card{box-shadow:0 1px 3px rgba(0,0,0,.35)}
 html.dark .tag.low{background:#362916;color:var(--amb)}
 html.dark .tag.out{background:#3b1d19;color:var(--bad)}
 html.dark .tag.fast{background:#163326;color:#7de0a8}
+.var-pills{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.var-pill{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;border:1px solid var(--line);background:var(--sub);color:var(--ink)}
+.var-pill.out{background:#f6e4dc;border-color:#e8bfae;color:var(--bad)}
+.var-pill.low{background:#f6e6c9;border-color:#e5c68a;color:var(--amb)}
+html.dark .var-pill.out{background:#3b1d19;border-color:#69322b;color:#f59b87}
+html.dark .var-pill.low{background:#362916;border-color:#5a4320;color:#f0b865}
+.var-box{margin-top:12px;padding:12px;border-radius:16px;border:1px solid var(--line);background:var(--sub)}
+.var-row{display:grid;grid-template-columns:1fr 88px 40px;gap:8px;align-items:center;margin-top:8px}
+.var-row input{padding:10px 12px;font-size:15px}
+.var-rm{height:42px;border-radius:12px;border:1px solid var(--line);background:var(--in);color:var(--bad);font:inherit;font-size:18px;font-weight:700;cursor:pointer}
+.var-presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.var-pre{padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--in);color:var(--deep);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.var-pre.on{background:var(--bd);border-color:var(--grn);color:var(--grn)}
+.chk-inline{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13.5px;color:var(--mut);cursor:pointer}
+.chk-inline input{width:18px;height:18px;flex:none;padding:0;margin:0}
 .insight{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:13px 14px;margin-bottom:12px}
 .ins-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
 .ins-head h3{font-size:18px;margin:0}
@@ -194,7 +209,7 @@ html.dark .simwarn{background:#362916;color:#f3c87c}
 <div id="busy" hidden>Working…</div>
 <div id="toast" class="toast" hidden></div>
 <script>
-const VER="v10";
+const VER="v12";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");
 const num=v=>{const n=parseFloat(String(v).replace(/[,৳\s]|tk/gi,""));return isNaN(n)?0:n};
@@ -313,6 +328,8 @@ function seedPreviewIntoState(pv){
     cost:Number(x.cost)||0,
     prices:x.price?[Number(x.price)]:[],
     aliases:[],
+    variants:[],
+    variantStock:{},
     archived:false,
     sold10:0,
     sold30:0
@@ -548,17 +565,54 @@ function stockView(){
   <div id="rows"></div>`;
   renderRows();
 }
+function variantEntries(p){
+  const list=[];
+  const seen={};
+  const vs=Array.isArray(p&&p.variants)?p.variants:[];
+  const map=(p&&p.variantStock&&typeof p.variantStock==="object")?p.variantStock:{};
+  vs.forEach(v=>{
+    const s=String(v||"").trim();
+    if(!s)return;
+    const k=s.toLowerCase();
+    if(seen[k])return;
+    seen[k]=true;
+    let bal=0;
+    Object.keys(map).forEach(mk=>{if(mk.toLowerCase()===k)bal+=Number(map[mk])||0});
+    list.push({name:s,stock:bal});
+  });
+  Object.keys(map).forEach(mk=>{
+    const s=String(mk||"").trim();
+    if(!s)return;
+    const k=s.toLowerCase();
+    if(seen[k])return;
+    seen[k]=true;
+    list.push({name:s,stock:Number(map[mk])||0});
+  });
+  return list;
+}
+function variantPillsHtml(p){
+  const entries=variantEntries(p);
+  if(!entries.length)return "";
+  return `<div class="var-pills">${entries.map(e=>{
+    const cls=e.stock<=0?"out":e.stock<=1?"low":"";
+    return `<span class="var-pill ${cls}">${esc(e.name)}: <b>${e.stock}</b></span>`;
+  }).join("")}</div>`;
+}
 function prodDetailHtml(p){
   const extraPrices=(p.prices||[]).filter(x=>x!==p.price);
   const margin=p.price>0&&p.cost>=0?Math.round((p.price-p.cost)*100)/100:0;
   const pct=p.price>0?Math.round((margin/p.price)*100):0;
+  const vent=variantEntries(p);
+  const varSum=vent.reduce((s,e)=>s+e.stock,0);
+  const unalloc=p.stock-varSum;
   return `<div class="det">
     <p>Low-stock min: <b>${p.low} pcs</b> · Margin: <b>${tk(margin)}</b>${p.price>0?` (${pct}%)`:""}</p>
     ${(p.sold10||p.sold30)?`<p>Sold: <b>${p.sold10||0}</b> pcs in 10d · <b>${p.sold30||0}</b> pcs in 30d</p>`:""}
+    ${vent.length?`<p>Variants: <b>${vent.map(e=>`${esc(e.name)} (${e.stock})`).join(", ")}</b>${unalloc>0?` · Unassigned: <b>${unalloc}</b>`:""}</p>`:""}
     ${extraPrices.length?`<p>Other accepted prices: <b>${extraPrices.map(tk).join(", ")}</b></p>`:""}
     ${p.aliases&&p.aliases.length?`<p>Other names: <b>${esc(p.aliases.join(", "))}</b></p>`:""}
-    ${HIST[p.id]?`<table>${HIST[p.id].slice(0,6).map(h=>`<tr><td>${esc(fmtDMY(h.time.slice(0,10)))} · ${esc(h.type)}${h.ref?" "+esc(h.ref):""}</td><td style="text-align:right"><b>${h.qty>0?"+":"−"}${Math.abs(h.qty)}</b></td></tr>`).join("")}</table>`:""}
-    <div class="acts"><button class="btn p" onclick="ui.edit('${p.id}')">Edit</button><button class="btn" onclick="ui.adjust('${p.id}')">Adjust stock</button><button class="btn" onclick="ui.merge('${p.id}')">Merge…</button></div></div>`;
+    ${HIST[p.id]?`<table>${HIST[p.id].slice(0,6).map(h=>`<tr><td>${esc(fmtDMY(h.time.slice(0,10)))} · ${esc(h.type)}${h.variant?" ("+esc(h.variant)+")":""}${h.ref?" "+esc(h.ref):""}</td><td style="text-align:right"><b>${h.qty>0?"+":"−"}${Math.abs(h.qty)}</b></td></tr>`).join("")}</table>`:""}
+    <div class="acts"><button class="btn p" onclick="ui.edit('${p.id}')">Edit / variants</button><button class="btn" onclick="ui.adjust('${p.id}')">Adjust stock</button><button class="btn" onclick="ui.merge('${p.id}')">Merge…</button></div></div>`;
 }
 function productCardHtml(p,opts){
   const s=stat(p);
@@ -576,7 +630,7 @@ function productCardHtml(p,opts){
   }
   const extraLine=(opts&&(opts.lowDetail||opts.outDetail))?`<div class="s">Cost val ${tk(stockCostVal)} · Sale val ${tk(stockSaleVal)} · Sell ${tk(p.price)} · Cost ${tk(p.cost)}</div>`:"";
   return `<div class="card" id="pc-${esc(p.id)}"><div class="prow" onclick="ui.toggle('${p.id}')">
-    <div><div class="cd">${esc(p.id)}</div><div class="n">${esc(p.name)}${s==="low"?'<span class="tag low">low</span>':s==="out"?'<span class="tag out">out</span>':""}${(p.sold10||0)>=3&&fl==="all"?'<span class="tag fast">hot 10d</span>':""}</div><div class="s">${sub}</div>${extraLine}</div>
+    <div><div class="cd">${esc(p.id)}</div><div class="n">${esc(p.name)}${s==="low"?'<span class="tag low">low</span>':s==="out"?'<span class="tag out">out</span>':""}${(p.sold10||0)>=3&&fl==="all"?'<span class="tag fast">hot 10d</span>':""}</div><div class="s">${sub}</div>${variantPillsHtml(p)}${extraLine}</div>
     <div class="qty ${s}">${p.stock}${(opts&&opts.lowDetail)?`<small>min ${p.low}</small>`:""}</div></div>
     ${openId===p.id?prodDetailHtml(p):""}</div>`;
 }
@@ -638,7 +692,7 @@ function fastCardHtml(r,idx){
 }
 function renderRows(){
   const ql=q.trim().toLowerCase();
-  const matchQ=x=>!ql||(String(x.id)+" "+String(x.name)+" "+(x.aliases?x.aliases.join(" "):"")).toLowerCase().includes(ql);
+  const matchQ=x=>!ql||(String(x.id)+" "+String(x.name)+" "+(x.aliases?x.aliases.join(" "):"")+" "+(x.variants?x.variants.join(" "):"")).toLowerCase().includes(ql);
   if(fl==="pred"){
     const pred=(Array.isArray(S.predictiveAlerts)?S.predictiveAlerts:[]).filter(matchQ);
     $("#rows").innerHTML=`<div class="card">
@@ -937,46 +991,158 @@ ui.pick=id=>{
 /* ---------- modals ---------- */
 function modal(h){const m=$("#modal");m.innerHTML=`<div class="sheet">${h}</div>`;m.hidden=false}
 ui.close=()=>{const m=$("#modal");m.hidden=true;m.innerHTML=""};
+let EVARS=[],EDIT_ID="",ADJ_VARS=[];
+function renderEditVars(){
+  const box=$("#evarRows"),sumEl=$("#eVarSum"),openWrap=$("#eOpenWrap");
+  if(!box)return;
+  if(!EVARS.length){
+    box.innerHTML=`<p class="note" style="margin:6px 0 0">No variants added yet. Tap <b>+ Add variant</b> to add variants specific to this product.</p>`;
+  }else{
+    box.innerHTML=EVARS.map((v,i)=>`<div class="var-row">
+      <input id="evn${i}" placeholder="Variant name" value="${esc(v.name)}" oninput="ui.setEditVar(${i},'name',this.value)">
+      <input id="evs${i}" inputmode="numeric" placeholder="Stock" value="${v.stock}" oninput="ui.setEditVar(${i},'stock',this.value)">
+      <button type="button" class="var-rm" title="Remove variant" onclick="ui.rmEditVar(${i})">&times;</button>
+    </div>`).join("");
+  }
+  if(openWrap)openWrap.hidden=!!EDIT_ID||EVARS.length>0;
+  updateEditVarSum();
+}
+function updateEditVarSum(){
+  const sumEl=$("#eVarSum");
+  if(!sumEl)return;
+  const p=EDIT_ID?prod(EDIT_ID):null;
+  const vTot=EVARS.reduce((s,v)=>v.name.trim()?s+Math.max(0,Math.floor(num(v.stock))):s,0);
+  if(!EVARS.length){
+    sumEl.textContent=p?("Current stock: "+p.stock+" pcs (unassigned)"):"";
+    return;
+  }
+  const allocEl=$("#eAlloc");
+  const curUnalloc=p?Math.max(0,(p.stock||0)-variantEntries(p).reduce((s,e)=>s+e.stock,0)):0;
+  const prevVar=p?variantEntries(p).reduce((s,e)=>s+e.stock,0):0;
+  if(!p){
+    sumEl.innerHTML=`Opening total stock from variants: <b>${vTot} pcs</b>`;
+  }else{
+    const inc=Math.max(0,vTot-prevVar);
+    const keep=allocEl&&allocEl.checked&&curUnalloc>0?Math.min(inc,curUnalloc):0;
+    const est=Math.max(0,(p.stock||0)+(vTot-prevVar)-keep);
+    sumEl.innerHTML=`Variant stock total: <b>${vTot} pcs</b> · Product total will be <b>${est} pcs</b>`;
+  }
+}
+ui.addEditVar=name=>{
+  const nm=String(name||"").trim();
+  if(nm&&EVARS.some(v=>v.name.trim().toLowerCase()===nm.toLowerCase()))return;
+  EVARS.push({name:nm,stock:0});
+  renderEditVars();
+  if(!nm){const el=$("#evn"+(EVARS.length-1));if(el&&el.focus)try{el.focus()}catch(e){}}
+};
+ui.setEditVar=(i,k,val)=>{
+  if(!EVARS[i])return;
+  EVARS[i][k]=k==="stock"?Math.max(0,Math.floor(num(val))):val;
+  updateEditVarSum();
+};
+ui.rmEditVar=i=>{EVARS.splice(i,1);renderEditVars()};
 ui.edit=id=>{
-  const p=id?prod(id):{id:"",name:"",price:"",prices:[],aliases:[],cost:"",low:3,category:"",supplier:"",archived:false};
+  EDIT_ID=id||"";
+  const p=(id&&prod(id))||{id:id||"",name:"",price:"",prices:[],aliases:[],variants:[],variantStock:{},stock:0,cost:"",low:3,category:"",supplier:"",archived:false};
+  const pricesArr=Array.isArray(p.prices)?p.prices:[];
+  const aliasesArr=Array.isArray(p.aliases)?p.aliases:[];
+  EVARS=variantEntries(p).map(e=>({name:e.name,stock:e.stock}));
+  const curVarSum=EVARS.reduce((s,e)=>s+e.stock,0);
+  const unalloc=id?Math.max(0,(Number(p.stock)||0)-curVarSum):0;
   modal(`<h3>${id?"Edit product":"New product"}</h3>${id?`<div class="cd big">${esc(id)}</div>`:""}<p class="sub">Past sales and stock history keep their link. A new price applies from now on.${id?" The code never changes.":""}</p>
   <label>Name</label><input id="e1" value="${esc(p.name)}">
   ${id?"":`<label>Code letters (4 English letters, optional)</label><input id="e8" maxlength="4" placeholder="auto, like DUPH" style="text-transform:uppercase">`}
   <label>Selling price</label><input id="e2" inputmode="numeric" value="${p.price}">
-  <label>Other accepted prices</label><input id="e3" value="${p.prices.filter(x=>x!==p.price).join(", ")}" placeholder="e.g. 420, 450">
-  <label>Other names for this same product</label><input id="e4" value="${esc(p.aliases.join(", "))}" placeholder="e.g. Musical phone duck">
+  <div class="var-box">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <b style="font-size:15px">Variants &amp; variant stock</b>
+      <button type="button" class="btn p" style="padding:7px 12px;font-size:13.5px" onclick="ui.addEditVar('')">+ Add variant</button>
+    </div>
+    <p class="note" style="margin:6px 0 0">Add each variant name specific to this product and its stock count to show variant balance in Stocks sheet.</p>
+    <div id="evarRows"></div>
+    ${id&&unalloc>0?`<label class="chk-inline"><input type="checkbox" id="eAlloc" checked onchange="updateEditVarSum()"><span>Move from existing unassigned stock (${unalloc} pcs) first</span></label>`:""}
+    <p class="note" id="eVarSum" style="margin-top:8px"></p>
+  </div>
+  <label>Other accepted prices</label><input id="e3" value="${pricesArr.filter(x=>x!==p.price).join(", ")}" placeholder="e.g. 420, 450">
+  <label>Other names for this same product</label><input id="e4" value="${esc(aliasesArr.join(", "))}" placeholder="e.g. Musical phone duck">
   <label>Average cost</label><input id="e5" inputmode="numeric" value="${p.cost}">
   <label>Low-stock level</label><input id="e6" inputmode="numeric" value="${p.low}">
   <label>Category (optional)</label><input id="e7" value="${esc(p.category)}">
+  ${id?"":`<div id="eOpenWrap"><label>Opening stock (when no variants)</label><input id="e9" inputmode="numeric" value="0"></div>`}
   <p id="eerr" class="err" style="margin-top:10px"></p>
   <div class="acts"><button class="btn p" onclick="ui.saveEdit('${id}')">Save</button><button class="btn" onclick="ui.close()">Cancel</button>${id?`<button class="btn w" onclick="ui.arch('${id}')">${p.archived?"Restore":"Archive"}</button>`:""}</div>`);
+  renderEditVars();
 };
 function readEdit(id){
   const p=id?prod(id):{};
-  return {id:id,name:$("#e1").value,price:num($("#e2").value),prices:$("#e3").value.split(",").map(num).filter(Boolean),aliases:$("#e4").value.split(",").map(s=>s.trim()).filter(Boolean),cost:num($("#e5").value),low:num($("#e6").value),category:$("#e7").value.trim(),supplier:p.supplier||"",photo:p.photo||"",archived:!!p.archived,letters:$("#e8")?$("#e8").value.trim():""};
+  const variants=[],variantStocks={},seen={};
+  EVARS.forEach(v=>{
+    const nm=String(v.name||"").trim();
+    if(!nm)return;
+    const k=nm.toLowerCase();
+    const st=Math.max(0,Math.floor(num(v.stock)));
+    if(!seen[k]){seen[k]=nm;variants.push(nm);variantStocks[nm]=st}
+    else{variantStocks[seen[k]]=(variantStocks[seen[k]]||0)+st}
+  });
+  const allocEl=$("#eAlloc"),openEl=$("#e9");
+  return {
+    id:id,name:$("#e1").value,price:num($("#e2").value),
+    prices:$("#e3").value.split(",").map(num).filter(Boolean),
+    aliases:$("#e4").value.split(",").map(s=>s.trim()).filter(Boolean),
+    cost:num($("#e5").value),low:num($("#e6").value),category:$("#e7").value.trim(),
+    supplier:p.supplier||"",photo:p.photo||"",archived:!!p.archived,
+    letters:$("#e8")?$("#e8").value.trim():"",
+    variants:variants,
+    variantStocks:variants.length||variantEntries(p).length?variantStocks:undefined,
+    allocateFromUnassigned:allocEl?!!allocEl.checked:true,
+    openingStock:(!id&&!variants.length&&openEl)?Math.max(0,Math.floor(num(openEl.value))):undefined
+  };
 }
 ui.saveEdit=async id=>{
   const j=await api({action:"productsave",product:readEdit(id)});
   if(!j.ok){const e=$("#eerr");if(e)e.textContent=errText(j.error);return}
-  ui.close();toast("Saved.");load(true);
+  ui.close();clearStockCache();postStockDirty();HIST={};toast("Saved.");load(true);
 };
 ui.arch=async id=>{
   const p=readEdit(id);p.archived=!prod(id).archived;
   const j=await api({action:"productsave",product:p});
   if(!j.ok){const e=$("#eerr");if(e)e.textContent=errText(j.error);return}
-  ui.close();toast(p.archived?"Archived. History is kept.":"Restored.");load(true);
+  ui.close();clearStockCache();postStockDirty();HIST={};toast(p.archived?"Archived. History is kept.":"Restored.");load(true);
 };
 ui.adjust=id=>{
   const p=prod(id);
+  const vent=variantEntries(p);
+  ADJ_VARS=vent;
+  const varSum=vent.reduce((s,e)=>s+e.stock,0);
+  const unalloc=p.stock-varSum;
+  if(vent.length){
+    modal(`<h3>Adjust stock</h3><p class="sub">${esc(p.name)} · total says <b>${p.stock}</b>. Set counted stock for each variant below.</p>
+    ${vent.map((e,i)=>`<label>${esc(e.name)} (currently ${e.stock})</label><input id="av_${i}" inputmode="numeric" value="${e.stock}">`).join("")}
+    ${unalloc!==0?`<label>Unassigned stock (currently ${unalloc})</label><input id="av_un" inputmode="numeric" value="${unalloc}">`:""}
+    <label>Reason</label><select id="a2"><option>Recount</option><option>Damaged</option><option>Lost</option><option>Purchase not entered yet</option><option>Other</option></select>
+    <div class="acts"><button class="btn p" onclick="ui.doAdjust('${id}')">Save adjustment</button><button class="btn" onclick="ui.close()">Cancel</button></div>`);
+    return;
+  }
   modal(`<h3>Adjust stock</h3><p class="sub">${esc(p.name)} · the app says <b>${p.stock}</b>. This adds a log entry. Nothing is typed over.</p>
   <label>Counted stock</label><input id="a1" inputmode="numeric" value="${p.stock}">
   <label>Reason</label><select id="a2"><option>Recount</option><option>Damaged</option><option>Lost</option><option>Purchase not entered yet</option><option>Other</option></select>
   <div class="acts"><button class="btn p" onclick="ui.doAdjust('${id}')">Save adjustment</button><button class="btn" onclick="ui.close()">Cancel</button></div>`);
 };
 ui.doAdjust=async id=>{
-  const j=await api({action:"adjust",pid:id,counted:num($("#a1").value),reason:$("#a2").value});
+  const reason=$("#a2").value;
+  let payload;
+  if(ADJ_VARS.length){
+    const vs={};
+    ADJ_VARS.forEach((e,i)=>{const el=$("#av_"+i);if(el)vs[e.name]=Math.max(0,Math.floor(num(el.value)))});
+    const unEl=$("#av_un");
+    payload={action:"adjust",pid:id,variantStocks:vs,allocateFromUnassigned:false,reason:reason};
+    if(unEl)payload.unassignedCounted=Math.max(0,Math.floor(num(unEl.value)));
+  }else{
+    payload={action:"adjust",pid:id,counted:num($("#a1").value),reason:reason};
+  }
+  const j=await api(payload);
   ui.close();
-  if(j.ok){toast("Adjustment saved.");postStockDirty()}else toast(errText(j.error));
+  if(j.ok){clearStockCache();toast("Adjustment saved.");postStockDirty()}else toast(errText(j.error));
   delete HIST[id];load(true);
 };
 ui.merge=id=>{
@@ -1097,7 +1263,7 @@ ui.editPurchase=async id=>{
   if(!r)return toast("Could not load purchase "+id+".");
   if(String(r.status||"").toLowerCase()==="voided")return toast("Voided purchases cannot be edited.");
   const lines=(Array.isArray(r.details)&&r.details.length)?r.details.map(d=>({
-    name:d.name||"",qty:Number(d.qty)||1,buy:Number(d.buy)||0,sell:Number(d.sell)||0,extra:Number(d.extra)||0
+    name:d.name||"",variant:d.variant||"",varRows:[],qty:Number(d.qty)||1,buy:Number(d.buy)||0,sell:Number(d.sell)||0,extra:Number(d.extra)||0
   })):[blankLine()];
   const supName=String(r.supplier||"").trim();
   const hasSup=S.suppliers.includes(supName);
@@ -1116,7 +1282,7 @@ ui.editPurchase=async id=>{
 };
 
 /* ---------- purchase ---------- */
-const blankLine=()=>({name:"",qty:1,buy:0,sell:0,extra:0});
+const blankLine=()=>({name:"",variant:"",varRows:[],qty:1,buy:0,sell:0,extra:0});
 ui.newPurchase=async()=>{
   PUR={editId:"",fromView:view,date:today(),supplier:S.suppliers[0]||"__new",newSupplier:"",lines:[blankLine()],result:null};
   view="purchase";render();
@@ -1159,17 +1325,60 @@ function renderPurchase(){
   <datalist id="plist">${S.products.filter(p=>!p.archived).map(p=>`<option value="${esc(p.name)}">`).join("")}</datalist>`;
   drawLines();
 }
-const findP=n=>{n=n.trim().toLowerCase();return S.products.find(p=>!p.archived&&(p.name.toLowerCase()===n||p.aliases.some(a=>a.toLowerCase()===n)))};
+const findP=n=>{n=String(n||"").trim().toLowerCase();return n?S.products.find(p=>!p.archived&&(p.name.toLowerCase()===n||p.id.toLowerCase()===n||(Array.isArray(p.aliases)&&p.aliases.some(a=>a.toLowerCase()===n)))):null};
+const jsArg=s=>esc(String(s==null?"":s).replace(/\\/g,"\\\\").replace(/'/g,"\\'"));
+function purQty(l){
+  if(l&&Array.isArray(l.varRows)&&l.varRows.length){
+    return l.varRows.reduce((s,r)=>s+Math.max(0,Math.floor(num(r.qty))),0);
+  }
+  return num(l&&l.qty);
+}
+function purVarBtnsHtml(i,l){
+  const p=findP(l.name||"");
+  const vent=p?variantEntries(p):[];
+  if(!vent.length)return "";
+  const hasRows=Array.isArray(l.varRows)&&l.varRows.length>0;
+  const cur=String(l.variant||"").trim().toLowerCase();
+  return `<div style="font-size:12px;color:var(--mut);margin:8px 0 4px">Known variants for <b>${esc(p.name)}</b>:</div>
+  <div class="var-presets">${vent.map(e=>{
+    const active=hasRows?l.varRows.some(vr=>String(vr.name||"").trim().toLowerCase()===e.name.toLowerCase()):(cur===e.name.toLowerCase());
+    return `<button type="button" class="var-pre ${active?"on":""}" onclick="ui.pickPurVar(${i},'${jsArg(e.name)}')">${esc(e.name)} (${e.stock})</button>`;
+  }).join("")}</div>`;
+}
+function purVarRowsHtml(i,l){
+  const p=findP(l&&l.name||"");
+  if(Array.isArray(l&&l.varRows)&&l.varRows.length){
+    return l.varRows.map((vr,vi)=>`<div class="var-row">
+      <input id="pvnm_${i}_${vi}" placeholder="Variant name" value="${esc(vr.name||"")}" oninput="ui.setPurVarRow(${i},${vi},'name',this.value)">
+      <input id="pvqty_${i}_${vi}" inputmode="numeric" placeholder="Qty" value="${vr.qty||""}" oninput="ui.setPurVarRow(${i},${vi},'qty',this.value)">
+      <button type="button" class="var-rm" title="Remove variant" onclick="ui.rmPurVar(${i},${vi})">&times;</button>
+    </div>`).join("")+`<p class="note" id="pvarsum${i}" style="margin:6px 0 0">Total from variants: <b>${purQty(l)} pcs</b></p>`;
+  }
+  const ph=p?("Variant for "+p.name+" (optional) or tap + Add variant"):"Variant name (optional) or tap + Add variant";
+  return `<input id="pvar${i}" style="margin-top:8px" value="${esc(l&&l.variant||"")}" placeholder="${esc(ph)}" oninput="ui.setVar(${i},this.value,true)">`;
+}
 function drawLines(){
-  $("#lines").innerHTML=PUR.lines.map((l,i)=>`<div class="pr"><div class="h"><span>Product ${i+1}</span>${PUR.lines.length>1?`<button onclick="ui.rmLine(${i})">Remove</button>`:""}</div>
+  $("#lines").innerHTML=PUR.lines.map((l,i)=>{
+    const hasRows=Array.isArray(l.varRows)&&l.varRows.length>0;
+    const q=purQty(l);
+    return `<div class="pr"><div class="h"><span>Product ${i+1}</span>${PUR.lines.length>1?`<button onclick="ui.rmLine(${i})">Remove</button>`:""}</div>
     <input list="plist" value="${esc(l.name)}" placeholder="Search or type a new product" oninput="ui.setName(${i},this.value)">
+    <div class="var-box" id="pvarbox${i}" style="margin-top:8px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <b style="font-size:14px">Variants</b>
+        <button type="button" class="btn p" style="padding:6px 11px;font-size:13px" onclick="ui.addPurVar(${i},'')">+ Add variant</button>
+      </div>
+      <div id="pvarbtns${i}">${purVarBtnsHtml(i,l)}</div>
+      <div id="pvarrows${i}">${purVarRowsHtml(i,l)}</div>
+    </div>
     <div class="grid2">
-      <div><label>Qty</label><input inputmode="numeric" value="${l.qty||""}" oninput="ui.setNum(${i},'qty',this.value)"></div>
+      <div><label>Qty</label><input id="pqty${i}" inputmode="numeric" value="${q||""}"${hasRows?" readonly":""} oninput="ui.setNum(${i},'qty',this.value)"></div>
       <div><label>Buying price</label><input inputmode="numeric" value="${l.buy||""}" oninput="ui.setNum(${i},'buy',this.value)"></div>
       <div><label>Selling price</label><input inputmode="numeric" value="${l.sell||""}" id="sell${i}" oninput="ui.setNum(${i},'sell',this.value)"></div>
       <div><label>Additional cost</label><input inputmode="numeric" value="${l.extra||""}" placeholder="batteries etc." oninput="ui.setNum(${i},'extra',this.value)"></div></div>
     <p class="note" id="n${i}"></p>
-    <div class="calc"><span>Unit cost <b id="u${i}"></b></span><span>Line total <b id="l${i}"></b></span></div></div>`).join("");
+    <div class="calc"><span>Unit cost <b id="u${i}"></b></span><span>Line total <b id="l${i}"></b></span></div></div>`;
+  }).join("");
   PUR.lines.forEach((l,i)=>pnote(i));pcalc();
 }
 function pnote(i){
@@ -1182,16 +1391,126 @@ function pnote(i){
 function pcalc(){
   let a=0,b=0;
   PUR.lines.forEach((l,i)=>{
-    const unit=l.buy+l.extra;a+=l.qty*l.buy;b+=l.qty*l.extra;
-    const u=$("#u"+i),t=$("#l"+i);if(u)u.textContent=tk(unit);if(t)t.textContent=tk(l.qty*unit);
+    const q=purQty(l);
+    l.qty=q;
+    const unit=l.buy+l.extra;a+=q*l.buy;b+=q*l.extra;
+    const u=$("#u"+i),t=$("#l"+i);if(u)u.textContent=tk(unit);if(t)t.textContent=tk(q*unit);
   });
   $("#t1").textContent=tk(a);$("#t2").textContent=tk(b);$("#t3").textContent=tk(a+b);
 }
-ui.setName=(i,v)=>{const l=PUR.lines[i];l.name=v;const p=findP(v);if(p&&!l.sell){l.sell=p.price;const e=$("#sell"+i);if(e)e.value=p.price}pnote(i);pcalc()};
+function syncPurVarUI(i){
+  const l=PUR.lines[i];if(!l)return;
+  const vb=$("#pvarbtns"+i);if(vb)vb.innerHTML=purVarBtnsHtml(i,l);
+  const vr=$("#pvarrows"+i);if(vr)vr.innerHTML=purVarRowsHtml(i,l);
+  const q=purQty(l);l.qty=q;
+  const qe=$("#pqty"+i);
+  if(qe){qe.value=q||"";qe.readOnly=!!(l.varRows&&l.varRows.length)}
+  pcalc();
+}
+ui.setName=(i,v)=>{
+  const l=PUR.lines[i];l.name=v;
+  const p=findP(v);
+  if(p&&!l.sell){l.sell=p.price;const e=$("#sell"+i);if(e)e.value=p.price}
+  const vb=$("#pvarbtns"+i);if(vb)vb.innerHTML=purVarBtnsHtml(i,l);
+  if(!(l.varRows&&l.varRows.length)){
+    const pv=$("#pvar"+i);
+    if(pv)pv.placeholder=p?("Variant for "+p.name+" (optional) or tap + Add variant"):"Variant name (optional) or tap + Add variant";
+  }
+  pnote(i);pcalc();
+};
+ui.setVar=(i,v,fromInput)=>{const l=PUR.lines[i];if(!l)return;l.variant=String(v||"");if(!fromInput){const el=$("#pvar"+i);if(el)el.value=l.variant}const vb=$("#pvarbtns"+i);if(vb)vb.innerHTML=purVarBtnsHtml(i,l)};
+ui.addPurVar=(i,name)=>{
+  const l=PUR.lines[i];if(!l)return;
+  if(!Array.isArray(l.varRows))l.varRows=[];
+  const nm=String(name||"").trim();
+  if(!l.varRows.length){
+    const cur=String(l.variant||"").trim();
+    const curQty=Math.max(0,Math.floor(num(l.qty)));
+    if(cur){
+      l.varRows.push({name:cur,qty:curQty||1});
+      l.variant="";
+      if(!nm||nm.toLowerCase()!==cur.toLowerCase())l.varRows.push({name:nm,qty:0});
+    }else{
+      l.varRows.push({name:nm,qty:curQty||1});
+    }
+  }else{
+    if(nm){
+      const hit=l.varRows.findIndex(r=>String(r.name||"").trim().toLowerCase()===nm.toLowerCase());
+      if(hit>-1){const f=$("#pvqty_"+i+"_"+hit);if(f&&f.focus)try{f.focus()}catch(e){}return}
+    }
+    l.varRows.push({name:nm,qty:0});
+  }
+  syncPurVarUI(i);
+  const idx=l.varRows.length-1;
+  const focusEl=$(nm?"#pvqty_"+i+"_"+idx:"#pvnm_"+i+"_"+idx);
+  if(focusEl&&focusEl.focus)try{focusEl.focus()}catch(e){}
+};
+ui.pickPurVar=(i,vName)=>{
+  const l=PUR.lines[i];if(!l)return;
+  const nm=String(vName||"").trim();
+  if(!nm)return;
+  if(Array.isArray(l.varRows)&&l.varRows.length){
+    const hit=l.varRows.findIndex(r=>String(r.name||"").trim().toLowerCase()===nm.toLowerCase());
+    if(hit>-1){
+      if(l.varRows.length>1&&Math.max(0,Math.floor(num(l.varRows[hit].qty)))===0){
+        l.varRows.splice(hit,1);
+        syncPurVarUI(i);
+        return;
+      }
+      const qe=$("#pvqty_"+i+"_"+hit);if(qe&&qe.focus)try{qe.focus()}catch(e){}
+      return;
+    }
+    const blankIdx=l.varRows.findIndex(r=>!String(r.name||"").trim());
+    if(blankIdx>-1){
+      l.varRows[blankIdx].name=nm;
+      if(!(num(l.varRows[blankIdx].qty)>0))l.varRows[blankIdx].qty=1;
+      syncPurVarUI(i);
+      const qe=$("#pvqty_"+i+"_"+blankIdx);if(qe&&qe.focus)try{qe.focus()}catch(e){}
+      return;
+    }
+    l.varRows.push({name:nm,qty:1});
+    syncPurVarUI(i);
+    const qe=$("#pvqty_"+i+"_"+(l.varRows.length-1));if(qe&&qe.focus)try{qe.focus()}catch(e){}
+    return;
+  }
+  const cur=String(l.variant||"").trim();
+  ui.setVar(i,cur.toLowerCase()===nm.toLowerCase()?"":nm,false);
+};
+ui.setPurVarRow=(i,vi,k,val)=>{
+  const l=PUR.lines[i];if(!l||!l.varRows||!l.varRows[vi])return;
+  l.varRows[vi][k]=k==="qty"?Math.max(0,Math.floor(num(val))):String(val||"");
+  const q=purQty(l);l.qty=q;
+  const qe=$("#pqty"+i);if(qe)qe.value=q||"";
+  const se=$("#pvarsum"+i);if(se)se.innerHTML=`Total from variants: <b>${q} pcs</b>`;
+  if(k==="name"){const vb=$("#pvarbtns"+i);if(vb)vb.innerHTML=purVarBtnsHtml(i,l)}
+  pcalc();
+};
+ui.rmPurVar=(i,vi)=>{
+  const l=PUR.lines[i];if(!l||!l.varRows)return;
+  l.varRows.splice(vi,1);
+  if(!l.varRows.length)l.qty=Math.max(1,Math.floor(num(l.qty))||1);
+  syncPurVarUI(i);
+};
 ui.setNum=(i,k,v)=>{PUR.lines[i][k]=num(v);if(k==="sell")pnote(i);pcalc()};
 ui.addLine=()=>{PUR.lines.push(blankLine());drawLines()};
 ui.rmLine=i=>{PUR.lines.splice(i,1);drawLines()};
 ui.backMain=()=>{view="main";tab="stock";PUR=null;IMP=null;PLAN=null;IPLAN=null;load()};
+function purVarSummaryText(u){
+  if(Array.isArray(u.varRows)&&u.varRows.length){
+    const parts=u.varRows.filter(vr=>String(vr.name||"").trim()).map(vr=>vr.name.trim()+" ×"+Math.max(0,Math.floor(num(vr.qty))));
+    if(parts.length)return parts.join(", ");
+  }
+  return String(u.variant||"").trim();
+}
+function expandPurchaseLine(u){
+  if(Array.isArray(u.varRows)&&u.varRows.length){
+    const valid=u.varRows.filter(vr=>String(vr.name||"").trim());
+    if(valid.length){
+      return valid.map(vr=>({name:u.name,variant:vr.name.trim(),qty:Math.max(0,Math.floor(num(vr.qty))),buy:u.buy,sell:u.sell,extra:u.extra}));
+    }
+  }
+  return [{name:u.name,variant:String(u.variant||"").trim(),qty:purQty(u),buy:u.buy,sell:u.sell,extra:u.extra}];
+}
 ui.savePurchase=async()=>{
   const e=$("#err");e.textContent="";
   const bad=m=>{e.textContent=m;window.scrollTo(0,0)};
@@ -1202,12 +1521,20 @@ ui.savePurchase=async()=>{
   const used=PUR.lines.filter(l=>l.name.trim());
   if(!used.length)return bad("Add at least one product.");
   for(const l of used){
+    if(Array.isArray(l.varRows)&&l.varRows.length){
+      for(const vr of l.varRows){
+        const vnm=String(vr.name||"").trim(),vq=Math.floor(num(vr.qty));
+        if(!vnm&&vq>0)return bad(l.name+": enter a variant name for each variant row.");
+        if(vnm&&vq<=0)return bad(l.name+" ("+vnm+"): quantity must be above 0.");
+      }
+    }
+    l.qty=purQty(l);
     if(l.qty<=0)return bad(l.name+": quantity must be above 0.");
     if(l.buy<=0)return bad(l.name+": enter the buying price.");
     if(l.sell<=0)return bad(l.name+": enter the selling price.");
     if(l.sell<l.buy+l.extra&&!confirm(l.name+": the selling price is below the unit cost. Continue?"))return;
   }
-  const pj=await api({action:"purchaseplan",lines:used.map(l=>({name:l.name}))});
+  const pj=await api({action:"purchaseplan",lines:used.map(l=>({name:l.name,variant:l.varRows&&l.varRows.length===1?String(l.varRows[0].name||"").trim():(l.variant||"")}))});
   if(!pj.ok)return bad(errText(pj.error));
   PLAN={editId:PUR.editId||"",fromView:PUR.fromView||"",sup:sup,used:used,plan:pj.lines,
     choice:pj.lines.map(l=>l.status==="exact"?{pid:l.product.id}:l.status==="new"?{new:true,letters:l.letters}:null),
@@ -1215,12 +1542,13 @@ ui.savePurchase=async()=>{
   view="pconfirm";render();window.scrollTo(0,0);
 };
 function pcBlock(p,u){
-  return `<div class="cd big">${esc(p.id)}</div><div class="n" style="font-weight:600;font-size:17px">${esc(p.name)}</div>
+  const vSum=purVarSummaryText(u);
+  return `<div class="cd big">${esc(p.id)}</div><div class="n" style="font-weight:600;font-size:17px">${esc(p.name)}${vSum?` <span class="tag good">${esc(vSum)}</span>`:""}</div>
   <div class="s" style="color:var(--mut);font-size:14px">${PLAN&&PLAN.editId?"Current stock "+p.stock:"In stock "+p.stock+" &rarr; <b>"+(p.stock+u.qty)+"</b>"} · sells at ${tk(p.price)}${u.sell!==p.price?` <span class="tag low">new price ${tk(u.sell)}</span>`:""}</div>`;
 }
 function pcRow(l,i){
-  const u=PLAN.used[i],c=PLAN.choice[i];
-  let h=`<div class="card big"><div style="color:var(--mut);font-size:14px">You typed: <b style="color:var(--ink)">${esc(l.name)}</b> · ${u.qty} pcs · buy ${tk(u.buy)}</div>`;
+  const u=PLAN.used[i],c=PLAN.choice[i],vSum=purVarSummaryText(u);
+  let h=`<div class="card big"><div style="color:var(--mut);font-size:14px">You typed: <b style="color:var(--ink)">${esc(l.name)}${vSum?" ("+esc(vSum)+")":""}</b> · ${u.qty} pcs · buy ${tk(u.buy)}</div>`;
   if(l.status==="exact")return h+`<div style="margin-top:10px">${pcBlock(l.product,u)}</div></div>`;
   if(l.status==="suggest"){
     h+=`<p class="note w" style="margin:10px 0 0">“${esc(l.name)}” is not saved yet. Is it the same as:</p>`+
@@ -1255,7 +1583,9 @@ ui.confirmPurchase=async()=>{
     const c=PLAN.choice[i],u=PLAN.used[i];
     if(!c)return bad("Choose for “"+PLAN.plan[i].name+"”: same product, or new product.");
     if(c.new&&String(c.letters||"").length!==4)return bad("“"+u.name+"”: type 4 English letters for the new product code.");
-    lines.push(Object.assign({},u,c.pid?{pid:c.pid}:{letters:c.letters}));
+    expandPurchaseLine(u).forEach(ex=>{
+      lines.push(Object.assign({},ex,c.pid?{pid:c.pid}:{letters:c.letters}));
+    });
   }
   const isEdit=!!PLAN.editId;
   const btn=document.querySelector(".acts .btn.p");if(btn){btn.disabled=true;btn.textContent="Saving…"}

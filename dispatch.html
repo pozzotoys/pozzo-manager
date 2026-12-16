@@ -223,12 +223,12 @@ html.dark .pack-check{background:var(--in)}
     <button class="btn" id="stkClr" type="button" onclick="stkClearAll()" hidden style="width:100%;margin-top:8px">Clear all</button>
     <div id="stkMsg" class="stk-msg"></div>
   </section>
-  <p class="ver" id="dispVer">Pozzo Manager · Dispatch v10</p>
+  <p class="ver" id="dispVer">Pozzo Manager · Dispatch v12</p>
 </main>
 <div id="packModal" class="modal" hidden onclick="if(event.target===this)closePackWindow()"></div>
 <div id="themeModal" class="th-modal" hidden onclick="if(event.target===this)closeThemeModal()"></div>
 <script>
-const VER="v10";
+const VER="v12";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
 const tk=n=>"৳ "+Math.round(Number(n)||0).toLocaleString("en-US");
@@ -282,6 +282,8 @@ function saveLocalPacked(id,stamp){
     const m=readLocalPacked();
     const k=String(id||"").trim().toUpperCase();
     if(!k)return;
+    const next=stamp||"";
+    if((m[k]||"")===next)return;
     if(stamp)m[k]=stamp;
     else delete m[k];
     const keys=Object.keys(m);
@@ -656,7 +658,8 @@ function dismissParcelExport(){
 function parseOrderDate(rawDate, rawId){
   if(rawDate){
     const s=String(rawDate).trim();
-    if(/^\d{4}-\d{2}-\d{2}$/.test(s))return s;
+    const iso=s.match(/^(\d{4}-\d{2}-\d{2})/);
+    if(iso)return iso[1];
     const p=n=>String(n).padStart(2,"0");
     const numDmy=s.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
     if(numDmy)return numDmy[3]+"-"+p(Number(numDmy[2]))+"-"+p(Number(numDmy[1]));
@@ -680,6 +683,13 @@ function parseOrderDate(rawDate, rawId){
   return "";
 }
 
+function orderInActivePeriod(o,bounds){
+  if(state.period==="all")return true;
+  const b=bounds||activePeriodBounds();
+  const od=parseOrderDate(o.date,o.id);
+  return !od||(od>=b.from&&od<=b.to);
+}
+
 function filteredOrders(){
   const ql=state.q.trim().toLowerCase();
   const bounds=activePeriodBounds();
@@ -687,10 +697,7 @@ function filteredOrders(){
   let list=state.orders.filter(o=>{
     if(state.filter==="topack"&&o.packed)return false;
     if(state.filter==="packed"&&!o.packed)return false;
-    if(applyPeriod&&state.period!=="all"){
-      const od=parseOrderDate(o.date,o.id);
-      if(od&&(od<bounds.from||od>bounds.to))return false;
-    }
+    if(applyPeriod&&!orderInActivePeriod(o,bounds))return false;
     if(!ql)return true;
     const itemText=(o.items||[]).map(it=>it.name+" "+it.displayName+" "+it.variant).join(" ");
     return (o.id+" "+o.name+" "+o.phone+" "+o.address+" "+fmtDMY(o.date)+" "+itemText).toLowerCase().includes(ql);
@@ -711,9 +718,12 @@ function render(){
     return;
   }
 
+  const bounds=activePeriodBounds();
   const list=filteredOrders();
+  const periodOrders=state.orders.filter(o=>orderInActivePeriod(o,bounds));
   const toPackCount=state.orders.filter(o=>!o.packed).length;
-  const packedCount=state.orders.filter(o=>!!o.packed).length;
+  const packedCount=periodOrders.filter(o=>!!o.packed).length;
+  const allCount=periodOrders.length;
   const exportCount=state.orders.filter(o=>!o.exported).length;
 
   app.innerHTML=`<div class="headbar">
@@ -740,7 +750,7 @@ function render(){
     <div class="seg" role="tablist" aria-label="Packing status filter">
       <button type="button" class="${state.filter==="topack"?"on":""}" onclick="state.filter='topack';render()">To pack (${toPackCount})</button>
       <button type="button" class="${state.filter==="packed"?"on":""}" onclick="state.filter='packed';render()">Packed (${packedCount})</button>
-      <button type="button" class="${state.filter==="all"?"on":""}" onclick="state.filter='all';render()">All (${state.orders.length})</button>
+      <button type="button" class="${state.filter==="all"?"on":""}" onclick="state.filter='all';render()">All (${allCount})</button>
     </div>
     <div class="ctrl-right">
       <div class="period-sel" title="Filter orders by order date">
@@ -816,7 +826,7 @@ try{
 }catch(e){}
 
 window.addEventListener("storage",e=>{
-  if(e&&(e.key==="pt_orders"||e.key===PACK_STORE_KEY)){
+  if(e&&e.newValue!==e.oldValue&&(e.key==="pt_orders"||e.key===PACK_STORE_KEY)){
     clearDispCache();
     loadDispatch(true,true);
   }
